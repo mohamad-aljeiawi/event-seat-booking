@@ -23,6 +23,7 @@ export {
   decodeUserId,
   encodeUserId,
   HEADERS,
+  idempotencyKeySchema,
   USER_ID_MAX_LENGTH,
   userIdSchema,
   type DecodedUserId,
