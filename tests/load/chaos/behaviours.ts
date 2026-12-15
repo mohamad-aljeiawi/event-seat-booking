@@ -846,8 +846,18 @@ async function snoop(p: Person): Promise<void> {
  * see the first's seats as mine, nor confirm their hold.
  */
 export async function lookalikes(a: Person, b: Person): Promise<void> {
-  await a.look();
-  if (!(await a.buy(2)) || !a.hold) return;
+  // The burst can hold every seat within seconds: wait for a release rather than give up.
+  while (!a.hold && a.active()) {
+    await a.look();
+    if (await a.buy(2)) break;
+    a.stats.soldOut = false;
+    await a.pause(2000, 5000);
+  }
+  if (!a.hold) {
+    a.world.note('look-alike names (NFC and NFD)', 'not exercised: no seat came free');
+    return;
+  }
+  a.world.note('look-alike names (NFC and NFD)', 'exercised');
   const held = a.hold;
   const map = await b.readMap('lookalike:map');
   if (map) {

@@ -195,7 +195,7 @@ async function main(): Promise<void> {
         arrival(p.random, p.behaviour),
       ),
     ),
-    runFlow(pair[0], () => lookalikes(pair[0], pair[1]), 1),
+    runFlow(pair[0], () => lookalikes(pair[0], pair[1]), 0.2),
   ]);
   clearInterval(snapshotTimer);
   clearInterval(progressTimer);
