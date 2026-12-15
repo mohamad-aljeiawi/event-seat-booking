@@ -25,7 +25,7 @@ paths:
 
 ## The API
 
-- Every request passes the global `UserIdGuard` (X-User-Id, 1 to 50 characters); read the user with the `@UserId()` parameter decorator.
+- Every request, `/health` included, passes the global `UserIdGuard`: X-User-Id is percent-encoded UTF-8, decoded once there (`decodeUserId`), 1 to 50 characters once decoded (ASSUMPTIONS 3.4, 3.5). Read the decoded user with the `@UserId()` parameter decorator; never read the header yourself.
 - Every error is thrown as `AppError(code, details, reason?)` and leaves through `ErrorFilter` as `{ "error": { "code", "message", ... } }` with the code's status from `ERROR_STATUS`. Never write an error response by hand. `RATE_LIMITED` with `retryAfterSeconds` also sets `Retry-After`.
 - Parse bodies, parameters and headers with `parse(schema, value, what)` from `src/http/parse.ts` (INVALID_REQUEST on failure).
 - A feature is a folder `src/<feature>/` with its controller and a Nest module, listed on its own line in `app.module.ts`.
@@ -41,6 +41,7 @@ paths:
 
 - Plain styling. Labels from `messages[locale]`; `dir={directionOf(locale)}` on the page; seat ids wrapped so they stay left to right in Arabic (`<bdi dir="ltr">`).
 - The browser calls the API at `http://localhost:8080` (CORS allows `http://localhost:3000`); the Next.js server reaches it at `API_INTERNAL_URL`.
+- Send the name as `X-User-Id: encodeUserId(name)` (from `@app/contracts`), never raw: a browser refuses non-Latin characters in a header.
 
 ## Checklist
 

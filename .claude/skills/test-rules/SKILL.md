@@ -13,7 +13,8 @@ paths:
 2. **Check the database, not only the responses.** A rule is proven when the rows say so: no seat in two holds, one booking per hold, one offer per entry. Use `openDatabase()` and SQL.
 3. **Every test leaves a known state.** Call `resetBookingState(db)` in `beforeEach` (truncates holds, bookings, waitlist and idempotency records; keeps the event and its seats), and clear the Redis keys your feature owns.
 4. **Concurrency is real.** Fire requests together with `Promise.all`, through nginx so they spread over both instances, and assert that both instances answered (`response.instance`).
-5. Tests import packages (never apps). Where a test must run worker logic directly (T2, T3), it calls the server package's function, the same one the worker calls.
+5. `api()` sends `userId` percent-encoded, as the page does. To send a raw header (an invalid encoding), pass `userId: null` and `headers: { 'x-user-id': … }`.
+6. Tests import packages (never apps). Where a test must run worker logic directly (T2, T3), it calls the server package's function, the same one the worker calls.
 
 ## Layout
 

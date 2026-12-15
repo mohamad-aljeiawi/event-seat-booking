@@ -21,21 +21,22 @@ paths:
    - `holds.waitlist_entry_id` is unique: one offer per waitlist entry (R7).
    - `waitlist_entries_one_waiting_per_user`: one waiting entry per user per event (ASSUMPTIONS 2.2).
 5. **Enums are native and UPPERCASE.** A column with a fixed set of values is a PostgreSQL enum type (`create type … as enum ('A', 'B')`), never text with a CHECK list. Add a value with `alter type … add value`, in a new migration, and add it to `DB_ENUMS` and `toApi` in `packages/database/src/enums.ts` in the same commit. `pnpm enums` fails otherwise. The API's lowercase values come only from `toApi`.
-6. **Derived, not stored.** The seat status a user sees (`free`, `held`, `booked`, `mine`) is computed when read, from `hold_seats` and `holds` (`seatStatusFor` in `@app/booking`). Never add a status column to `seats`.
+6. **`holds.seat_ids` is a record, never a claim.** Write it in the INSERT that creates the hold (the public ids, `B-4-7`); the database refuses any later change. It keeps the seats an ended hold had, for support and debugging. No rule, query or check may read it to decide availability or ownership: that is `hold_seats` only. Releasing a hold writes the status and deletes its `hold_seats` rows, nothing else.
+7. **Derived, not stored.** The seat status a user sees (`free`, `held`, `booked`, `mine`) is computed when read, from `hold_seats` and `holds` (`seatStatusFor` in `@app/booking`). Never add a status column to `seats`.
 
 ## The data model
 
-| Table                 | Key                                | Holds                                                                                            |
-| --------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `events`              | `id`                               | name, `starts_at` (UTC), IANA `timezone`                                                         |
-| `sections`            | `(event_id, code)`                 | the event's sections                                                                             |
-| `seats`               | `id`; unique `(event_id, label)`   | section, `row_no`, `seat_no`; `label` (`B-4-7`) is a generated column                            |
-| `holds`               | `id`                               | user, `status hold_status`, `created_at`, `expires_at`, `ended_at`, `waitlist_entry_id` (offers) |
-| `hold_seats`          | `seat_id`                          | which hold has the seat right now                                                                |
-| `bookings`            | `id`; unique `hold_id`             | the confirmed hold it came from                                                                  |
-| `booking_seats`       | view                               | `bookings ⋈ hold_seats`                                                                          |
-| `waitlist_entries`    | `id`; `queue_no` is the join order | user, section, `seat_count`, `status waitlist_status`                                            |
-| `idempotency_records` | `(user_id, key)`                   | request hash, the first response's status and body                                               |
+| Table                 | Key                                | Holds                                                                                                                      |
+| --------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `events`              | `id`                               | name, `starts_at` (UTC), IANA `timezone`                                                                                   |
+| `sections`            | `(event_id, code)`                 | the event's sections                                                                                                       |
+| `seats`               | `id`; unique `(event_id, label)`   | section, `row_no`, `seat_no`; `label` (`B-4-7`) is a generated column                                                      |
+| `holds`               | `id`                               | user, `status hold_status`, `created_at`, `expires_at`, `ended_at`, `waitlist_entry_id` (offers), `seat_ids` (record only) |
+| `hold_seats`          | `seat_id`                          | which hold has the seat right now                                                                                          |
+| `bookings`            | `id`; unique `hold_id`             | the confirmed hold it came from                                                                                            |
+| `booking_seats`       | view                               | `bookings ⋈ hold_seats`                                                                                                    |
+| `waitlist_entries`    | `id`; `queue_no` is the join order | user, section, `seat_count`, `status waitlist_status`                                                                      |
+| `idempotency_records` | `(user_id, key)`                   | request hash, the first response's status and body                                                                         |
 
 A `hold_seats` row lives from the hold until its seats are released. After an expiry or a cancel: released at once when the section has no waiting entry, otherwise kept (shown as `held`) until a worker hands them to an offer or frees them (ASSUMPTIONS 2.5). A confirmed hold's rows stay for good. An `ACTIVE` hold past `expires_at` is already expired for every rule (R4, R5), even before a worker marks it `EXPIRED`: compare with `now()`, and expire a stale hold inside the transaction that meets it (R2's index counts it until then).
 
