@@ -1,8 +1,8 @@
 import { connectWorkers } from './workers.ts';
 
 /**
- * The workers run for every test unless a file pauses them. Resume them before the run and after
- * it, so a run stopped half-way never leaves the stack's workers paused.
+ * The workers run for every test unless a file pauses them. A killed run's pause ends with its
+ * lease; this also resumes them at once before the run and after it.
  */
 export default async function setup(): Promise<() => Promise<void>> {
   const resume = async () => {
