@@ -205,6 +205,9 @@ importers:
       '@app/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@app/holds':
+        specifier: workspace:*
+        version: link:../../packages/holds
       '@app/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -214,6 +217,9 @@ importers:
       '@app/seats':
         specifier: workspace:*
         version: link:../../packages/seats
+      '@app/settlement':
+        specifier: workspace:*
+        version: link:../../packages/settlement
       '@app/waitlist':
         specifier: workspace:*
         version: link:../../packages/waitlist
@@ -400,6 +406,37 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
 
+  packages/holds:
+    dependencies:
+      '@app/booking':
+        specifier: workspace:*
+        version: link:../booking
+      '@app/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@app/database':
+        specifier: workspace:*
+        version: link:../database
+      '@app/events':
+        specifier: workspace:*
+        version: link:../events
+      '@app/seats':
+        specifier: workspace:*
+        version: link:../seats
+      '@app/settlement':
+        specifier: workspace:*
+        version: link:../settlement
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0
+      kysely:
+        specifier: 0.29.9
+        version: 0.29.9
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   packages/i18n:
     dependencies:
       '@app/contracts':
@@ -502,6 +539,9 @@ importers:
       '@app/database':
         specifier: workspace:*
         version: link:../packages/database
+      '@app/holds':
+        specifier: workspace:*
+        version: link:../packages/holds
       '@app/seats':
         specifier: workspace:*
         version: link:../packages/seats

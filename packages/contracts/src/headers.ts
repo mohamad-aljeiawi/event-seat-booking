@@ -11,6 +11,9 @@ export const HEADERS = {
 
 export const USER_ID_MAX_LENGTH = 50;
 
+/** An Idempotency-Key header: 1 to 255 printable ASCII characters (R9). */
+export const idempotencyKeySchema = z.string().regex(/^[\x20-\x7e]{1,255}$/);
+
 /**
  * A user id once decoded: 1 to 50 characters, counted as Unicode code points, with no control
  * character (PostgreSQL cannot store NUL, and none belongs in a name).

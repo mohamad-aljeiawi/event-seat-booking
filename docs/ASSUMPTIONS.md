@@ -179,6 +179,9 @@ Once an entry no longer waits (`offered` or `cancelled`), its `position` is `nul
 
 **Decision:** A request repeated with the same `Idempotency-Key` returns the stored first response and does **not** count against the rate limit. A `429` response is not stored as the "first response", because the request was never processed.
 
+- The first response is replayed whatever it was, a refusal (`409`, `404`, `400`) included, even if the request would succeed now. A `429`, a `422` and an unexpected `500` are not stored: the request did not run, was another request, or failed and may be retried.
+- The same key with another body, another event, another hold or on the other endpoint is another request: `422 IDEMPOTENCY_KEY_REUSED`. A `422` counts against the rate limit like any hold request.
+
 **Why:** A replay is the same request, not a new one. The key exists so a client can retry safely, for example when the hold was created but the response was lost on the way back. Counting the retry would punish exactly the user the key is meant to help.
 
 ### 3.3 The page keeps the selection and the key on the device

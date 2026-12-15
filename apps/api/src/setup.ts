@@ -2,6 +2,7 @@ import { hostname } from 'node:os';
 
 import { createDatabase } from '@app/core-db';
 import type { Database, Db } from '@app/database';
+import { createSettlementQueue, type SettlementQueue } from '@app/settlement';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
 
@@ -14,6 +15,8 @@ export interface Config {
 export interface Clients {
   db: Db;
   redis: Redis;
+  /** Where the API hands ended and new holds to the workers. */
+  settlementQueue: SettlementQueue;
 }
 
 const env = z
@@ -34,12 +37,14 @@ export const config: Config = {
 };
 
 export function createClients(): Clients {
+  const redis = new Redis(env.REDIS_URL, { connectionName: env.INSTANCE_ID });
   return {
     db: createDatabase<Database>({
       connectionString: env.DATABASE_URL,
       maxConnections: env.DATABASE_POOL_SIZE,
       applicationName: env.INSTANCE_ID,
     }),
-    redis: new Redis(env.REDIS_URL, { connectionName: env.INSTANCE_ID }),
+    redis,
+    settlementQueue: createSettlementQueue(redis),
   };
 }
