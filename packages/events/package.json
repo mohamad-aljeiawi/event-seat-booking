@@ -1,0 +1,24 @@
+{
+  "name": "@app/events",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 3,
+    "runtime": "server"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@app/booking": "workspace:*",
+    "@app/contracts": "workspace:*",
+    "@app/database": "workspace:*",
+    "kysely": "0.29.9"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5"
+  }
+}
