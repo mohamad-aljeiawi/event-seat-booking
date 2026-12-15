@@ -39,7 +39,13 @@ export const en = {
   } satisfies Record<ErrorCode, Message>,
 };
 
-type Shape<T> = { [K in keyof T]: T[K] extends string | { other: string } ? Message : Shape<T[K]> };
+type Shape<T> = {
+  [K in keyof T]: T[K] extends string
+    ? string
+    : T[K] extends { other: string }
+      ? Message
+      : Shape<T[K]>;
+};
 
 /** The shape every language must fill: the same keys as English. */
 export type Messages = Shape<typeof en>;
