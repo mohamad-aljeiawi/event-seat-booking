@@ -20,6 +20,7 @@ const OUT = fileURLToPath(new URL('../../docs/screenshots/', import.meta.url));
 // What the page showed when a scene failed: kept out of the repository.
 const FAILED = fileURLToPath(new URL('./failed/', import.meta.url));
 const USER: Record<Locale, string> = { en: 'Alice', ar: 'محمد' };
+const VIEWPORT = { width: 1400, height: 900 };
 
 const db = openDatabase();
 const redis = openRedis();
@@ -73,10 +74,20 @@ async function fillSection(section: string, except: readonly string[] = []): Pro
     }
 }
 
+/** The whole page, as tall as it is: the action bar sticks to the bottom of the screen, and a
+ * screen as tall as the page shows it under the map, not over it. */
+async function shoot(page: Page, path: string): Promise<void> {
+  await page.mouse.move(0, 0);
+  const height = Number(await page.evaluate('document.documentElement.scrollHeight'));
+  await page.setViewportSize({ width: VIEWPORT.width, height: Math.max(height, VIEWPORT.height) });
+  // Finishes the buttons' transitions, so a button enabled a moment ago is not caught half faded.
+  await page.screenshot({ path, fullPage: true, animations: 'disabled' });
+}
+
 /** A page of its own, as another person in another browser: its own name and storage. */
 async function openPage(browser: Browser, locale: Locale, name: string): Promise<Page> {
   const context = await browser.newContext({
-    viewport: { width: 1400, height: 900 },
+    viewport: VIEWPORT,
     timezoneId: 'Asia/Dubai',
   });
   await context.addInitScript(
@@ -193,7 +204,8 @@ const scenes: Scene[] = [
       await select(page, 'A-5-4', 'A-5-5');
       await button(page, t(locale).seats.hold).click();
       await button(page, t(locale).hold.confirm).click();
-      await page.getByRole('status').first().waitFor();
+      // The booking's notice names its seats.
+      await page.getByRole('status').filter({ hasText: 'A-5-5' }).waitFor();
       await page.waitForTimeout(1500);
     },
   },
@@ -203,7 +215,10 @@ const scenes: Scene[] = [
       await select(page, 'A-5-4', 'A-5-5');
       await button(page, t(locale).seats.hold).click();
       await button(page, t(locale).hold.cancel).click();
-      await page.getByRole('status').first().waitFor();
+      await page
+        .getByRole('status')
+        .filter({ hasText: t(locale).hold.cancelled })
+        .waitFor();
     },
   },
   {
@@ -282,7 +297,7 @@ const scenes: Scene[] = [
           await page
             .locator(`[aria-label="${id}: ${t(locale).seats.held}"]`)
             .waitFor({ timeout: 2000 });
-        await second.screenshot({ path: `${file}-second-page.png`, fullPage: true });
+        await shoot(second, `${file}-second-page.png`);
       } finally {
         await second.context().close();
       }
@@ -303,7 +318,7 @@ for (const locale of LOCALES) {
     await resetBookingState(db);
     await clearRateLimits(redis);
     const page = await browser.newPage({
-      viewport: { width: 1400, height: 900 },
+      viewport: VIEWPORT,
       // A viewer outside the event's timezone, as in the brief's example.
       timezoneId: 'Asia/Dubai',
     });
@@ -319,7 +334,7 @@ for (const locale of LOCALES) {
       await page.goto(env.webUrl);
       if (scene.name !== 'name') await seat(page, 'A-1-1').waitFor();
       await scene.run(page, locale, user, `${OUT}${file.replace(/\.png$/, '')}`);
-      await page.screenshot({ path: `${OUT}${file}`, fullPage: true });
+      await shoot(page, `${OUT}${file}`);
       console.log(`✓ ${file}`);
     } catch (error) {
       failed.push(file);
