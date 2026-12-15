@@ -136,6 +136,26 @@ services:
     depends_on:
       - nginx
 
+  # The tests and the load scripts in a container, for a machine with only Docker. Not started by
+  # `docker compose up` (profile); `docker compose run --rm tests [test | load | load:chaos quick]`
+  # runs one against this stack. Results files land in the host's docs/.
+  tests:
+    profiles: ['tests']
+    build:
+      context: .
+      target: tests
+    image: ${COMPOSE_PROJECT_NAME:-event-seat-booking}-tests:local
+    environment:
+      API_URL: http://nginx:8080
+      WEB_URL: http://web:3000
+      DATABASE_URL: postgres://booking:booking@postgres:5432/booking
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./docs:/repo/docs
+    depends_on:
+      nginx:
+        condition: service_started
+
 volumes:
   postgres-data:
   redis-data:

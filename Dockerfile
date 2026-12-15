@@ -22,6 +22,12 @@ FROM build AS server
 ENV NODE_ENV=production
 USER node
 
+# pnpm test, pnpm load and pnpm load:chaos with nothing on the host but Docker: the same
+# workspace, dev dependencies included (`docker compose run --rm tests`).
+FROM build AS tests
+ENTRYPOINT ["pnpm"]
+CMD ["test"]
+
 # The page: Next.js's self-contained server and nothing else.
 FROM node:24-bookworm-slim AS web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
