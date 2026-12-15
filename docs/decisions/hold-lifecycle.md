@@ -20,7 +20,7 @@ Proven in `tests/integration/hold-lifecycle.test.ts`: 30 users taking over one c
 
 ## Lock order
 
-Every transaction that changes seats or holds locks in this order, each level in one statement, sorted: **seats** (by id, `lockSeats` / `lockSeatsOfHold`), then **holds** (by id), then **waitlist entries** (by `queue_no`). Every write to `hold_seats` happens with its seats locked. A confirm or a cancel locks only its hold. No cycle is possible, so no deadlock.
+Every transaction that changes seats or holds locks in this order, each level in one statement, sorted: the **user** (`lockUser`, endpoints only; `per-user-lock.md`), then **seats** (by id, `lockSeats` / `lockSeatsOfHold`), then **holds** (by id), then **waitlist entries** (by `queue_no`). Every write to `hold_seats` happens with its seats locked. A confirm or a cancel locks the user, then only its hold. No cycle is possible, so no deadlock.
 
 A hold and a waitlist join racing in the same instant are ordered by commit: if the join commits first the seat is held back for the queue, if the hold commits first it keeps the seat (owner, 2026-12-15; ASSUMPTIONS 2.5). Neither breaks R1 or R7.
 

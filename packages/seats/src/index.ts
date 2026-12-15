@@ -12,6 +12,7 @@ import {
   lockHolds,
   lockRowsOf,
   lockSections,
+  lockUserKey,
   selectClaimedSections,
   selectEventStates,
   selectHold,
@@ -49,6 +50,18 @@ export async function seatMap(db: Db, eventId: string, viewerId: string): Promis
 /** Every seat of one section, unlocked: for an offer's search and counts. */
 export async function readSection(db: Db, eventId: string, section: string): Promise<SeatRecord[]> {
   return (await selectSectionStates(db, eventId, section)).map(toRecord);
+}
+
+/**
+ * The per-user lock: the first lock of every transaction that checks or changes a user's holds
+ * or waitlist entries (create, confirm and cancel a hold; join and leave the waitlist), before
+ * `lockSeats`. Two such requests from one user then run one after the other, so a check of the
+ * user's state (ASSUMPTIONS 2.4: no hold while waiting, no joining while holding) still holds when
+ * the change commits. Released when the transaction ends. Per user, across events: confirm,
+ * cancel and leave know the user before they know the event.
+ */
+export async function lockUser(tx: Db, userId: string): Promise<void> {
+  await lockUserKey(tx, userId);
 }
 
 export type LockScope =
