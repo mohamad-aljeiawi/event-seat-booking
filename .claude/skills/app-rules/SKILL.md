@@ -31,7 +31,7 @@ paths:
 - A feature is a folder `src/<feature>/` with its controller and a Nest module, listed on its own line in `app.module.ts`.
 - Inject the database, Redis and the config with `@Inject(DB)`, `@Inject(REDIS)`, `@Inject(CONFIG)` from `src/tokens.ts`. Keep injected classes as value imports (`consistent-type-imports` is off in apps/api and apps/worker for this reason).
 - Each response carries `X-Instance-Id`, so a test can see which instance answered.
-- Seats are taken, and holds begin and end, only through `@app/seats` (via the feature's package). After a transaction that created or cancelled a hold commits, hand it to the workers with `enqueueExpiry` / `enqueueSettle` from `@app/settlement` (docs/decisions/settlement-hand-off.md).
+- Seats are taken, and holds begin and end, only through `@app/seats` (via the feature's package). Every endpoint that checks or changes a user's holds or waitlist entries runs in a transaction that takes `lockUser` first; the feature package does it, the controller only calls the package. After a transaction that created or cancelled a hold commits, hand it to the workers with `enqueueExpiry` / `enqueueSettle` from `@app/settlement` (docs/decisions/settlement-hand-off.md).
 
 ## The worker
 

@@ -18,7 +18,7 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 - **Exception, a free run of exactly 2 seats:** taking one of them is allowed, even though the other is then left alone.
 - **Example:** in a free run of 3 seats (2, 3, 4) between taken seats, taking seat 3 leaves 2 and 4 isolated, so it is rejected. Taking 2 or 4 is allowed, because it leaves 2 adjacent seats for someone else. Taking all three is allowed.
 - Free and taken are read as everyone sees the map at that moment: seats held back for the queue (2.5) count as taken, and seats of an expired hold in a section with no queue count as free.
-- Rejection: `409 SEAT_GAP`, with `"isolated"`, the seats the hold would leave alone, and `"alternatives"`, up to 3 other selections of the same number of seats in the same section that are free and break no part of this rule, closest to the requested seats first. For a request of `B-4-3` in the example above: `"alternatives": [["B-4-2"], ["B-4-4"]]`. The page shows them ("take 2 or 4 instead of 3") and lets the user hold one in a click.
+- Rejection: `409 SEAT_GAP`, with `"isolated"`, the seats the hold would leave alone, and `"alternatives"`. Alternatives come from the **same row and section** as the selected seats that create the isolation, never from another row: up to 3 blocks of seats next to each other in that row, as many as the selection takes in that row, that are free and break no part of this rule, closest to the selected seats first. If the hold breaks the rule in more than one row, each of those rows gets its own alternatives (rows in order; each block names its row in its seat ids). For a request of `B-4-3` in the example above: `"alternatives": [["B-4-2"], ["B-4-4"]]`. The page shows them ("take 2 or 4 instead of 3") and lets the user take one in a click, in place of the selected seats of that row (owner, 2026-12-15).
 - The rule applies only to seats a user picks by hand. It does not apply to:
   - seats released by an expiry or a cancel: a gap left that way is normal, not abuse;
   - waitlist offers: the system picks those seats itself and prefers adjacent seats (see 2.6).
@@ -46,6 +46,14 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 **Decision:** No limit. A user can confirm a hold, then hold and confirm again, as many times as they like.
 
 **Why:** The task does not ask for it, and a buyer who wants many seats is free to buy them. A per-user total limit is listed under "what we would do next" as protection against resellers.
+
+### 1.4 Cancelling a hold whose time has passed
+
+**Task says:** `DELETE /holds/:holdId` answers `204`, `404 HOLD_NOT_FOUND` or `409 HOLD_NOT_ACTIVE`. It does not say what happens to a hold whose `expiresAt` has passed but that no worker has marked expired yet.
+
+**Decision:** `409 HOLD_NOT_ACTIVE`, the code the task lists for this endpoint. Nothing changes. Confirming the same hold answers `409 HOLD_EXPIRED`, as the task lists for confirm (owner, 2026-12-15).
+
+**Why:** A hold is expired the moment the database clock passes `expiresAt` (2.5), whether or not a worker has marked it yet, so it is no longer active. There is nothing left to cancel: its seats are already free, or held back for the queue.
 
 ---
 
@@ -98,8 +106,9 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 - A hold is expired the moment the database clock passes its `expiresAt`, even if no worker has processed it yet. Confirm rejects it from that moment (R4, R5).
 - If the section has at least one `waiting` entry, the released seats **are not shown or sold as free** until the worker has handled them. They stay unavailable (shown as `held` to everyone) until they either become an offer or go back on sale.
 - If the section has no waiting entries, the released seats are free at once: from the moment the database clock passes `expiresAt`, before any worker runs. The seat map shows them `free`, and a new hold may take them; that hold's own transaction releases the expired hold's claim on them first. No worker is needed for a seat to go back on sale.
+- **A hold and a waitlist join at the same moment, on a section with no queue:** the first to commit wins. If the hold commits first, the buyer keeps the seats. If the join commits first, the seats are held back for the queue from then on (owner, 2026-12-15).
 
-**Why:** Without this, there is a window of a second or two after a release in which a new buyer can take seats that belong to the queue. That buyer would win a race the queue was meant to prevent, and the person who waited would lose their turn. Holding the seats back keeps the order of the queue fair.
+**Why:** Without this, there is a window of a second or two after a release in which a new buyer can take seats that belong to the queue. That buyer would win a race the queue was meant to prevent, and the person who waited would lose their turn. Holding the seats back keeps the order of the queue fair. In the race between a hold and a join, the buyer who commits first takes nobody's turn: the queue did not exist at the moment the seats were released, so they were free for anyone.
 
 ### 2.6 Which seats an offer gets
 

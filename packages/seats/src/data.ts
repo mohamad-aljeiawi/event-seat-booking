@@ -70,6 +70,16 @@ export function selectSectionStates(
     .execute();
 }
 
+/** The advisory-lock key space of per-user locks; another kind of lock takes another number. */
+const USER_LOCK_SPACE = 1;
+
+/** A transaction-level advisory lock on the user, released at commit or rollback. */
+export async function lockUserKey(db: Db, userId: string): Promise<void> {
+  await sql`select pg_advisory_xact_lock(${USER_LOCK_SPACE}::integer, hashtext(${userId}))`.execute(
+    db,
+  );
+}
+
 /**
  * Locks the seat rows, in id order and in one statement, so every transaction that takes seats
  * queues behind the one before it without a deadlock. Returns the ids locked.
