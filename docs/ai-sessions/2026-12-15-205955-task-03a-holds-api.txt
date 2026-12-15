@@ -1,0 +1,620 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with low
+     effort
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with
+     medium effort
+
+❯ Task 03a: Holds API                                                           
+                                                                                
+  Context                                                                       
+                                                                                
+  Read CLAUDE.md, docs/TASK.md, docs/ASSUMPTIONS.md, the decisions folder and   
+  the skills first. Use the shared definitions from Task 02 (seat availability, 
+  hold lifecycle, hand-off to the workers, gap rule, per-user lock). Do not     
+  write another version of them.                                                
+                                                                                
+  Three other agents work in parallel with you: workers (03b), waitlist and /me 
+  (03c), and the web page (03d).                                                
+                                                                                
+  Working in parallel                                                           
+                                                                                
+  - Work in your own git worktree, on branch task/03a-holds-api, created from   
+  the latest main. Run your own isolated stack as described in CLAUDE.md.       
+  - Touch only what this task owns. In shared areas (contracts, migrations,     
+  ASSUMPTIONS.md), keep changes small and additive, and only for this task's    
+  endpoints and codes.                                                          
+  - When done: rebase on main, rerun the checks and tests, merge to main        
+  without squashing, and push.                                                  
+                                                                                
+  What "done" looks like                                                        
+                                                                                
+  The three endpoints work exactly as in the brief and ASSUMPTIONS.md:          
+                                                                                
+  - POST /events/:eventId/holds                                                 
+  - POST /holds/:holdId/confirm                                                 
+  - DELETE /holds/:holdId                                                       
+                                                                                
+  They follow:                                                                  
+                                                                                
+  - R1 to R6;                                                                   
+  - R8: rate limit, shared across both API instances, as in ASSUMPTIONS.md 3.1; 
+  - R9: Idempotency-Key on create and confirm, as in ASSUMPTIONS.md 3.2. Two    
+  requests with the same key at the same moment must never both run;            
+  - the gap rule (SEAT_GAP with isolated and suggested alternative seats);      
+  - ON_WAITLIST (ASSUMPTIONS.md 2.4);                                           
+  - every error code in the brief, in the brief's error shape.                  
+                                                                                
+  A cancel hands the hold to the workers through the Task 02 contract. Creating 
+  offers is not this task's job.                                                
+                                                                                
+  Tests (integration, against the real Postgres and Redis, no mocks)            
+                                                                                
+  - T1: 200 different users send a hold for the same seat at the same moment,   
+  spread over both API instances. Exactly one gets 201; the other 199 get 409.  
+  - T4: one user sends 15 hold requests within one minute, spread over both API 
+  instances. Exactly 10 are accepted; the rest get 429 with Retry-After.        
+  - T5: the same hold request sent twice with the same Idempotency-Key. One     
+  hold exists, and both responses are identical.                                
+  - Also: the gap rule cases through the API, same key with a different body    
+  (422), and a confirm after expiry (409 HOLD_EXPIRED).                         
+                                                                                
+  "Spread over both API instances" means the tests prove it, not just send      
+  through nginx and hope.                                                       
+                                                                                
+  Limits                                                                        
+                                                                                
+  - No worker jobs, no waitlist endpoints, no page work, no live updates.       
+  - Database clock for all time logic.                                          
+                                                                                
+  Report back                                                                   
+                                                                                
+  - How R1, R5 (confirm side), R8 and R9 are enforced, a few lines each.        
+  - Test output.                                                                
+  - Anything unclear. Ask, don't guess.                                         
+
+● I'll start by reading the brief, assumptions, decisions and skills, then set
+  up the worktree.
+
+  Read 2 files, ran 3 shell commands (ctrl+o to expand)
+
+● Now the worktree, then the code I'll build on.
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Still reading the codebase: brief, decisions and the shared seats/settlement
+  packages are done. Next I'll check the layer rules, then design the holds
+  package.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Design settled; I'll check the Dockerfile and tsup config, then write the
+  holds package.
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● Slot 3 is taken by 03c, so I'll use slot 1. Writing the holds package now.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the package files.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03a\packages\holds\src\data.ts)
+  ⎿  Wrote 110 lines to
+     ~\Desktop\projects\esb-03a\packages\holds\src\data.ts
+       1 import type { Db, HoldStatus } from '@app/database';
+       2 import { sql } from 'kysely';
+       3 
+       4 /** Whether the user has a WAITING waitlist entry for the event 
+         (ASSUMPTIONS 2.4). */
+       5 export async function selectIsWaiting(db: Db, eventId: string, u
+         serId: string): Promise<boolean> {
+       6   const row = await db
+       7     .selectFrom('waitlist_entries')
+       8     .where('event_id', '=', eventId)
+     … +102 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03a\packages\holds\src\rate-limit.ts)
+  ⎿  Wrote 45 lines to
+     ~\Desktop\projects\esb-03a\packages\holds\src\rate-limit.ts
+       1 import { randomUUID } from 'node:crypto';
+       2 
+       3 import { AppError } from '@app/contracts';
+       4 import type { Redis } from 'ioredis';
+       5 
+       6 /** R8: hold requests one user may send in any RATE_WINDOW_SECON
+         DS, across every API instance. */
+       7 export const RATE_LIMIT = 10;
+       8 export const RATE_WINDOW_SECONDS = 60;
+       9 
+     … +36 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03a\packages\holds\src\respond.ts)
+  ⎿  Wrote 123 lines to
+     ~\Desktop\projects\esb-03a\packages\holds\src\respond.ts
+      1 import { createHash } from 'node:crypto';
+      2 
+      3 import { AppError, type ErrorBody, type ErrorCode } from '@app/co
+        ntracts';
+      4 import type { Db } from '@app/database';
+      5 import { lockUser } from '@app/seats';
+      6 import type { Redis } from 'ioredis';
+      7 
+      8 import { rollbackToSavepoint, savepoint, selectRecord, upsertReco
+        rd } from './data.ts';
+     … +115 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03a\packages\holds\src\index.ts)
+  ⎿  Wrote 157 lines to
+     ~\Desktop\projects\esb-03a\packages\holds\src\index.ts
+       1 import { checkGaps } from '@app/booking';
+       2 import {
+       3   AppError,
+       4   createHoldRequestSchema,
+       5   type ConfirmHoldResponse,
+       6   type CreateHoldResponse,
+       7   type ErrorBody,
+       8 } from '@app/contracts';
+       9 import type { Db } from '@app/database';
+      10 import { findEvent } from '@app/events';
+     … +147 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The holds package is written: rate limit, idempotency and the three endpoints.
+  Next I'm wiring it into the API.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the error filter (it currently drops alternatives), so the rendering is
+  shared with the idempotency store.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the queue client in setup.ts, its token, and the holds module.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Typecheck passes. Starting my isolated stack (slot 1) in the background while
+  I write the tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While the stack builds, the tests. First a small Redis helper for test
+  support.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03a\tests\integration\t1-hold-race.test.ts)
+  ⎿  Wrote 67 lines to
+     ~\Desktop\projects\esb-03a\tests\integration\t1-hold-race.test.ts
+      1 import { createHoldResponseSchema, errorBodySchema } from '@app/c
+        ontracts';
+      2 import type { Db } from '@app/database';
+      3 import type { Redis } from 'ioredis';
+      4 import { afterAll, beforeAll, beforeEach, describe, expect, it } 
+        from 'vitest';
+      5 
+      6 import { api, seededEventId } from '../support/api.ts';
+      7 import { openDatabase, resetBookingState } from '../support/db.ts
+        ';
+     … +60 lines (ctrl+o to expand)
+● Write(~\Desktop\projects\esb-03a\tests\integration\t4-rate-limit.test.ts)
+  ⎿  Wrote 98 lines to
+     ~\Desktop\projects\esb-03a\tests\integration\t4-rate-limit.test.ts
+      1 import { errorBodySchema } from '@app/contracts';
+      2 import type { Db } from '@app/database';
+      3 import { RATE_LIMIT, rateKey } from '@app/holds';
+      4 import type { Redis } from 'ioredis';
+      5 import { afterAll, beforeAll, beforeEach, describe, expect, it } 
+        from 'vitest';
+      6 
+      7 import { api, seededEventId, type ApiResponse } from '../support/
+        api.ts';
+      8 import { openDatabase, resetBookingState } from '../support/db.ts
+     … +91 lines (~4 KB) (ctrl+o to expand)
+
+● Background command "Configure slot 1 and start isolated stack" completed (exit
+  code 0)
+
+● Fix in T4: section D only has 10 rows, so all 15 requests should use one seat.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stack is up. Running T1 and T4 before writing the rest.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● T1 and T4 pass. Now T5 (idempotency) and the endpoint/gap-rule tests.
+
+● Write(~\Desktop\projects\esb-03a\tests\integration\t5-idempotency.test.ts)
+  ⎿  Wrote 163 lines to
+     ~\Desktop\projects\esb-03a\tests\integration\t5-idempotency.test.ts
+       1 import { createHoldResponseSchema, errorBodySchema } from '@app/
+         contracts';
+       2 import type { Db } from '@app/database';
+       3 import { rateKey } from '@app/holds';
+       4 import type { Redis } from 'ioredis';
+       5 import { afterAll, beforeAll, beforeEach, describe, expect, it }
+          from 'vitest';
+       6 
+       7 import { api, seededEventId, type ApiResponse } from '../support
+         /api.ts';
+     … +156 lines (ctrl+o to expand)
+
+● Two cleanups: use the database clock for the 24-hour test, and import env
+  normally.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03a\tests\integration\holds-api.test.ts)
+  ⎿  Wrote 329 lines to
+     ~\Desktop\projects\esb-03a\tests\integration\holds-api.test.ts
+       1 import {
+       2   confirmHoldResponseSchema,
+       3   createHoldResponseSchema,
+       4   errorBodySchema,
+       5   seatListSchema,
+       6 } from '@app/contracts';
+       7 import type { Db } from '@app/database';
+       8 import { createSettlementQueue, settleJobId, type SettlementQueu
+         e } from '@app/settlement';
+       9 import type { Redis } from 'ioredis';
+     … +320 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 31 pass on the first run, so I'll check the raw wire output myself rather
+  than trust that.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Replays are byte-identical across instances, and the stored body is json with
+  key order kept. Running the full pnpm check and the whole test suite:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All green: pnpm check and 76/76 integration tests. Now the decision records,
+  then commits in small steps.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now rebasing on the latest main.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Only the lockfile, which CLAUDE.md says to resolve by taking the incoming one
+  and reinstalling.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Both sides are additive; keeping both.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Rebased cleanly. Now the checks and the full suite again on top of 03c's work,
+  with a fresh stack (down -v then up --build).
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● pnpm install changed the lockfile after the rebase. Checking what:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The tests' @app/holds link went missing from the lockfile when I took main's
+  copy during the rebase. Docker installs with --frozen-lockfile, so I'll fold
+  the fix into the tests commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Checking that my migration still sorts after anything 03c added:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Fresh stack: pnpm check passes and all 110 integration tests pass, 03c's
+  included. Capturing the verbose output of my files for the report:
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03a && pnpm --filter
+      @app/tests exec vitest run --reporter=verbose
+      integration/t1-hold-race.test.ts integration…)
+  ⎿   ✓ integration/t5-idempotency.test.ts > T5: Idempotency-Key > sends th
+     e same hold request twice: one hold, identical responses
+      ✓ integration/t5-idempotency.test.ts > T5: Idempotency-Key > runs one
+     … +69 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated CLAUDE.md +2 -2
+      87  ## How we work
+      88  
+      89  - Commit in small steps, each with a clear message saying what 
+          and why. Reviewers read the history.
+      90 -- Never push, never touch `main`. The owner merges.            
+      90 +- Work on a task branch in your own worktree. When the task is 
+         +done (see below), merge it into `main` without squashing (`git 
+         +merge --no-ff`) and push `main`. Never force-push, never rewrit
+         +e `main`'s history.                                            
+      91  - Unsure how a library works? Read its official docs first.
+      92  - Changing a rule (this file, a skill, `pnpm layers`, `pnpm enu
+          ms`): only when it is imprecise, never to get code past it. Exp
+          lain the conflict and ask the owner first. A rule change is its
+           own commit.
+      93  
+      94  ## Before finishing any task
+      95  
+      96 -`pnpm check` passes. If you touched runtime code: `docker compo
+         -se up --build`, then `pnpm test`, and both pass. Then commit.  
+      96 +`pnpm check` passes. If you touched runtime code: `docker compo
+         +se up --build`, then `pnpm test`, and both pass. Then commit, r
+         +ebase the task branch on the latest `main`, rerun the checks an
+         +d tests if `main` moved, merge into `main` without squashing, a
+         +nd push `main`.                                                
+  ⎿  Updated docs\ASSUMPTIONS.md +5 -2
+      143  
+      144  `position` is the entry's place among the `waiting` entries of
+            its section, counted by join time, starting at 1. It is calcu
+           lated when read, so it moves up as people ahead of the user le
+           ave the queue.
+      145  
+      146 ----                                                           
+      147 -                                                              
+      146  Once an entry no longer waits (`offered` or `cancelled`), its 
+           `position` is `null`: it has no place in the queue any more.
+      147  
+      148 +- **The position in a join's `201`** is a snapshot, read right
+          + after the join commits. During a burst of simultaneous joins 
+          +it can be off by a few places, because an entry that joined ea
+          +rlier may still be committing. `GET /me` always returns the tr
+          +ue position (owner, 2026-12-15).                              
+      149 +- **`GET /me` lists every entry of the user**, `offered` and `
+          +cancelled` ones included, in the order they joined, with `posi
+          +tion: null` for those (owner, 2026-12-15).                    
+      150 +                                                              
+      151 +**Why:** Counting the queue again under a lock on every join w
+          +ould slow every join to report a number that changes anyway as
+          + soon as anyone leaves. The page reads `GET /me` to show the p
+          +osition. Ended entries stay in the list so the user can see wh
+          +at happened to each one: an offer they received, or an entry t
+          +hey left.                                                     
+      152 +                                                              
+      153  ### 2.10 Leaving the waitlist
+      154  
+      155  **Task says:** `DELETE /waitlist/:entryId → 204`. Nothing abou
+           t other cases.
+  ⎿  (timeout 5m)
+
+● CLAUDE.md now says the same as the task: merge with --no-ff and push main.
+  Checking that main hasn't moved since my rebase, then merging.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+● Main moved again (03c follow-ups). Rebasing once more:
+
+  Rebased onto main (ctrl+o to expand)
+
+● Only docs moved (CLAUDE.md and ASSUMPTIONS 2.9). The rules still say rerun
+  when main moves, so I'm rerunning check and tests. Runtime code is unchanged,
+  so the stack doesn't need a rebuild.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(git merge-base --is-ancestor main task/03a-holds-api && echo "on top of
+      main" && git merge --no-ff task/03a-holds-api -m "Merge task 03a: the
+      holds API…)
+  ⎿  on top of main
+     *   7d5c97d Merge task 03a: the holds API
+     |\
+     … +21 lines (ctrl+o to expand)
+  ⎿  Updated apps\api\README.md +2 -2
+  ⎿  Updated apps\api\package.json +2
+  ⎿  Updated apps\api\src\app.module.ts +2
+  ⎿  Updated apps\api\src\core.module.ts +7 -3
+  ⎿  Created apps\api\src\holds\holds.controller.ts +98
+  ⎿  … +25 files changed
+     apps\api\src\holds\holds.module.ts
+     apps\api\src\http\error.filter.ts
+     apps\api\src\setup.ts
+     +22 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+  Pushed to main (ctrl+o to expand)
+
+● Merged into main with --no-ff and pushed (f91a8d6..7d5c97d). Shutting down my
+  slot-1 stack.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The three hold endpoints are done and merged into main with --no-ff (7
+  commits, merge 7d5c97d), then pushed. pnpm check passes, and on a fresh docker
+  compose down -v && up --build all 110 integration tests pass, 03c's included.
+  Main moved twice while I worked, so I rebased each time and reran everything
+  before merging.
+
+  How the rules are enforced
+
+  R1 (one seat, one owner). A hold runs in one transaction: lock the user first,
+  then lock every seat in the rows the request touches (lockSeats, in id
+  order). It reads the seat states after the lock, then opens the hold through
+  openHold, the Task 02 code. The final guarantee is the schema: the seat is the
+  primary key of hold_seats, so a second claim on a seat fails whatever the
+  code does. The same row lock makes the gap rule safe: two holds that are each
+  fine alone cannot leave a single seat stranded together. A test races exactly
+  that 10 times.
+
+  R5 (confirm side). Confirm locks the user, then calls endHold(…, 'CONFIRMED').
+  That is one conditional update: it only succeeds if the hold is still active
+  and expires_at > now() by the database clock. The booking is written in the
+  same transaction. A confirm racing an expiry waits on the hold's row lock and
+  then finds it no longer active, and a trigger refuses a second status change
+  anyway. Confirm answers HOLD_EXPIRED both when the clock has passed the expiry
+  and when a worker has already marked the hold expired; otherwise it answers
+  HOLD_NOT_ACTIVE.
+
+  R8 (rate limit). Each user has a sorted set in Redis, and one Lua script does
+  the whole check atomically using Redis's own clock (TIME). It drops entries
+  older than 60 s, counts, and adds the request only if fewer than 10 remain.
+  Otherwise it answers 429 with Retry-After in whole seconds until the oldest
+  request leaves the window. Both API instances share the one count. Without an
+  Idempotency-Key the check runs before any database work. With a key it runs
+  inside the transaction, because only there do we know whether the request is a
+  replay, and replays don't count.
+
+  R9 (idempotency). Looking up the key, running the request and storing its
+  reply all happen in one transaction, after the per-user lock. A key belongs to
+  one user, so a second request with the same key waits on that same lock and
+  then finds the first reply. Two can never both run, and the (user_id, key)
+  primary key backs this. Refusals (409/404/400) are stored too; the request
+  runs inside a savepoint so a refusal leaves nothing behind. 429, 422 and 500
+  are not stored. Replays come back byte for byte, which needed one schema
+  change (below). Keys expire after 24 hours by now().
+
+  Test output (my four files, 35 tests)
+
+  ✓ T1 > one 201, 199 × 409 SEAT_UNAVAILABLE, one claim in the database   (both 
+  instances answered, each refused some)
+  ✓ T4 > exactly 10 of 15 sent at once over both instances; the rest 429 with 
+  Retry-After
+  ✓ T4 > counts every hold request, refused ones too, and only that user's
+  ✓ T4 > the window slides by Redis's clock (Retry-After ≤ 2, then accepted 
+  again)
+  ✓ T5 > same request twice: one hold, identical responses
+  ✓ T5 > 20 at once with one key over both instances: one hold, one record, 20 
+  identical replies
+  ✓ T5 > a replay does not count against the rate limit
+  ✓ T5 > 422 for the same key with another body, event, or endpoint
+  ✓ T5 > a refusal is replayed even once the request would succeed; confirm 
+  replays; 24 h expiry; key > 255 → 400
+  ✓ holds API > every 400/404/409 code; R2, R3, ON_WAITLIST; 10-minute expiry by
+  the DB clock; the expiry job is enqueued
+  ✓ gap rule > the run-of-three example with alternatives [["B-4-2"],["B-4-4"]];
+  pair exception; an existing gap
+               doesn't block; alternatives for each broken row; concurrent holds
+  can't strand a seat together
+  ✓ confirm > booking + seats booked; 404 for unknown or another user's hold; 
+  HOLD_EXPIRED marked or not; HOLD_NOT_ACTIVE
+  ✓ cancel > 204, seats free at once, settle job handed off; 404; 409 for 
+  cancelled, confirmed or expired holds
+  Test Files 4 passed (4) — Tests 35 passed (35)        Full suite: 13 files, 
+  110 tests passed
+
+  Changes to shared areas
+
+  - Error filter bug: the API's error filter was dropping alternatives, so
+    SEAT_GAP went out without them. I moved the rendering into one renderError
+    function that includes them. The idempotency store uses the same function,
+    which is why a stored refusal replays exactly.
+  - Migration …171433_idempotency_response_json.sql: changes
+    idempotency_records.response_body from jsonb to json. jsonb reorders an
+    object's keys, so a replayed body would not have been byte-identical.
+  - Contracts: added idempotencyKeySchema (1 to 255 printable ASCII characters).
+    Nothing existing changed.
+  - API setup: setup.ts now creates the settlement queue on the API's Redis
+    client.
+
+  Decisions I made that you should confirm
+
+  1. A 422 IDEMPOTENCY_KEY_REUSED counts against the rate limit. A body that
+     isn't JSON at all is rejected before the controller, so it doesn't count. I
+     added this to ASSUMPTIONS 3.2 and docs/decisions/rate-limit.md.
+  2. A stored refusal keeps being replayed for 24 hours, even after the seat
+     frees up. That is my reading of "returns the first response again".
+  3. Check order on create:
+     - unknown event
+     - invalid body
+     - ON_WAITLIST
+     - ACTIVE_HOLD_EXISTS
+     - unknown seat
+     - SEAT_UNAVAILABLE
+     - SEAT_GAP
+
+     So a user who already holds seats hears that first, not a gap or seat
+     error.
+  4. Idempotency records older than 24 hours are ignored and overwritten, but
+     never deleted. A cleanup job would belong to the workers task; I didn't
+     build one.
+  5. Rate-limit windows stay in Redis for 60 seconds. Other test files that send
+     more than 10 holds per user within a minute will get 429s unless they call
+     the new clearRateLimits() test helper.
+
+✻ Baked for 13m 33s · done 8:24 PM
+
+❯ Approved, thank you. One change: move the unknown seat check into request     
+  validation, right after "invalid body", so every 400 comes before any 409. A  
+  request that is wrong in itself should say so first. Update the order         
+  wherever it is documented, rerun the tests, merge to main without squashing,  
+  and push.                                                                     
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The order is only written down in the holds README and the code, so I'll
+  update both and record your rule as a decision file. Now the code:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Adding a test that pins the order: a user who is on the waitlist and sends an
+  unknown seat gets 400, not 409.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● 111/111 pass. The new test would have failed before this change: Alice already
+  holds seats, so the old order answered 409 ACTIVE_HOLD_EXISTS. Committing,
+  then merging:
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03a &&
+      T="Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git add
+      docs/decisions/hold-check-order.m…)
+  ⎿  7d5c97d Merge task 03a: the holds API
+        7d5c97d..74ae44c  main -> main
+     *   74ae44c Merge task 03a follow-up: every 400 before any 409
+     … +9 lines (ctrl+o to expand)
+  ⎿  Created docs\decisions\hold-check-order.md +15
+  ⎿  Updated packages\holds\README.md +1 -1
+  ⎿  Updated packages\holds\src\data.ts +19
+  ⎿  Updated packages\holds\src\index.ts +6 -3
+  ⎿  Updated tests\integration\holds-api.test.ts +11
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Every 400 now comes before any 409. The change is merged into main with
+  --no-ff (74ae44c) and pushed (7d5c97d..74ae44c). Main hadn't moved, so no
+  rebase was needed.
+
+  What changed: an unknown seat id is now checked right after the body is
+  parsed. Before, it was only checked after the seats were locked.
+  packages/holds reads the seats table for that check, without a lock, since
+  seats never change. The order on POST /events/:eventId/holds is now:
+
+  1. 404 EVENT_NOT_FOUND
+  2. 400 INVALID_REQUEST: the body
+  3. 400 INVALID_REQUEST: a seat id the event doesn't have
+  4. 409 ON_WAITLIST
+  5. 409 ACTIVE_HOLD_EXISTS
+  6. 409 SEAT_UNAVAILABLE
+  7. 409 SEAT_GAP
+
+  The 404 for an unknown event still comes first, before the 400s. Your rule
+  only covers 400 versus 409, so I left it where it was.
+
+  Where the order is written down:
+  - New docs/decisions/hold-check-order.md, marked as your decision
+    (2026-12-15).
+  - packages/holds/README.md now lists the order.
+  - A short comment at the check points to the decision file.
+
+  Tests: one new test pins the order. A user who already holds seats sends a
+  request that includes an unknown seat, and gets 400, not 409. A user on the
+  waitlist gets 400 for an unknown seat and for duplicate seats. I checked that
+  the test would have failed before this change: the old code answered 409
+  ACTIVE_HOLD_EXISTS. On a rebuilt stack, pnpm check passes and all 111
+  integration tests pass. My stack is shut down again.
+
+✻ Crunched for 1m 35s · done 8:30 PM

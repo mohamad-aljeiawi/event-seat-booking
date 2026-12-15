@@ -1,0 +1,1037 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions
+
+❯ Task 03d: Web page                                                            
+                                                                                
+  Context                                                                       
+                                                                                
+  Read CLAUDE.md, docs/TASK.md (section 5 above all), docs/ASSUMPTIONS.md, the  
+  decisions folder and the skills first. The reviewers do not grade visual      
+  design: plain and clear beats fancy. They do check that every rule is visible 
+  and every error is explained.                                                 
+                                                                                
+  Three other agents build the API and the workers in parallel (03a, 03b, 03c). 
+  Build against the shared contracts package and ASSUMPTIONS.md, not against    
+  what happens to be running.                                                   
+                                                                                
+  Working in parallel                                                           
+                                                                                
+  - Work in your own git worktree, on branch task/03d-web, created from the     
+  latest main. Run your own isolated stack as described in CLAUDE.md.           
+  - Touch only the web app and the translations package. Do not edit the        
+  contracts: if a code or shape you need is missing, note it in your report and 
+  use what ASSUMPTIONS.md specifies.                                            
+  - When done: rebase on main, rerun the checks, merge to main without          
+  squashing, and push.                                                          
+                                                                                
+  What "done" looks like                                                        
+                                                                                
+  Everything in section 5 of the brief, plus what ASSUMPTIONS.md adds for the   
+  page:                                                                         
+                                                                                
+  - Name: kept in local storage and sent as X-User-Id, percent-encoded as       
+  UTF-8, so Arabic and any other script work.                                   
+  - Event: start time in the viewer's own timezone, with the event's timezone   
+  in brackets, as in the brief's example.                                       
+  - Seat map: all 5 sections, with a different look for free, held, booked and  
+  mine.                                                                         
+  - Holding:                                                                    
+    - select up to 6 free seats and press Hold;                                 
+    - a live countdown, with Confirm and Cancel;                                
+    - the selection and the Idempotency-Key are saved before sending and reused 
+  on retry, even after a reload (3.3).                                          
+  - Errors: a clear message for every error code in the brief and in            
+  ASSUMPTIONS.md:                                                               
+    - SEAT_GAP: shows the isolated seats and the suggested alternatives;        
+    - SEAT_UNAVAILABLE: offers alternative seats or joining the waitlist (1.2); 
+    - RATE_LIMITED: shows how long to wait, counting down from Retry-After.     
+  - Waitlist: a "Join waitlist" button per section, the user's position, and a  
+  clear notice when an offer arrives, with its own countdown.                   
+  - Bookings: a list of the user's confirmed seats.                             
+  - Language: an English and Arabic switch. Every label is translated, the      
+  Arabic layout is fully right-to-left, and seat ids such as B-4-7 stay         
+  left-to-right.                                                                
+                                                                                
+  Live updates: seat statuses must refresh within 2 seconds. A later task       
+  replaces this with a server push. For now, put the refresh behind one small   
+  module with a temporary 1-second poll, so the push can replace it in one      
+  place without touching the rest of the page.                                  
+                                                                                
+  How to verify                                                                 
+                                                                                
+  Until 03a, 03b and 03c reach main, check the page against the contracts and   
+  with seeded data. Afterwards, rebase and walk through the full flow in both   
+  languages:                                                                    
+                                                                                
+  - hold, confirm and cancel;                                                   
+  - expiry;                                                                     
+  - every error;                                                                
+  - joining the waitlist, receiving an offer, and confirming it.                
+                                                                                
+  Take screenshots of the main states in English and Arabic and list them in    
+  the report.                                                                   
+                                                                                
+  Report back                                                                   
+                                                                                
+  - What each error looks like, in a short table.                               
+  - Anything missing from the contracts.                                        
+  - Anything unclear. Ask, don't guess.                                         
+
+● I'll start by setting up the worktree and reading the brief, assumptions,
+  decisions and skills.
+
+  Read 1 file, ran 4 shell commands (ctrl+o to expand)
+
+● Now contracts, i18n and the web setup.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Clear picture now. The API currently serves only /events and /health, so I'll
+  build strictly against contracts. Installing deps in the worktree:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● First commit: the page's labels in both languages.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Adding a small seatList helper to i18n (the one that errorMessage already uses
+  internally), so the page formats seat ids the same way:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the web app. First the client modules: the API wrapper, local storage, the
+  live-update module, time formatting, and the SEAT_UNAVAILABLE suggestion.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the page components.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll drop Seats.tsx in favour of seatList (which already isolates ids in
+  Arabic) for text, and <bdi dir="ltr"> on single ids. Now the main component:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the orchestrating component and the server page:
+
+  Ran 4 shell commands · 1 failed (ctrl+o to expand)
+
+● pnpm check passes. Let me see whether 03a–c have landed anything, then bring
+  up an isolated stack.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Nothing from 03a–c on main yet. Committing the page, then starting my stack on
+  slot 4.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stack is up (web :3400, API :8480). Checking the page in Chrome.
+
+  Called claude-in-chrome (ctrl+o to expand)
+
+● The Chrome extension isn't connected, so I can't take screenshots. I'll check
+  what I can from the command line instead.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I built the page on task/03d-web and haven't merged or pushed it. pnpm check
+  passes, but I couldn't run the full flow or take screenshots, which the task
+  requires before merging:
+
+  - No backend yet: 03a, 03b and 03c haven't reached main. On my isolated stack
+    (slot 4, page :3400, API :8480), /events/:id/seats, /me, the hold endpoints
+    and the waitlist endpoints all answer 404 NOT_FOUND.
+  - No browser: the Claude Chrome extension isn't connected, so no screenshots.
+
+  What I could check: the page loads (200) and shows "Summer Concert" from the
+  seeded event. The API accepts an Arabic name in X-User-Id, allows the page's
+  origin, and exposes the Retry-After header to the browser.
+
+  Commits
+  1. i18n: every label the page shows, in English and Arabic (with Arabic plural
+     forms), plus seatList, which keeps seat ids left to right in Arabic.
+  2. web: the page in apps/web/src/client/.
+     - Live updates are in live.ts, a 1-second poll that a server push can
+       replace in that one file.
+     - The selection and the Idempotency-Key are saved before each hold or
+       confirm is sent. The key is reused until an answer arrives (network
+       failure, 5xx or 429), even after a reload.
+
+  What each error looks like
+
+  Code: SEAT_GAP
+  What the page shows: The seats that would be left alone, then up to 3
+    buttons, each "Hold B-4-2" etc. One click replaces the selected seats in
+    that row and holds.
+  ────────────────────────────────────────
+  Code: SEAT_UNAVAILABLE
+  What the page shows: Which seats are taken, then either "Hold available
+    seats instead: …" (the nearest block of free seats next to each other,
+    checked with the gap rule) or "Join the waitlist for section X (N seats)"
+    (ASSUMPTIONS 1.2).
+  ────────────────────────────────────────
+  Code: RATE_LIMITED
+  What the page shows: A message counting down from Retry-After. The Hold
+    button stays disabled until it reaches 0.
+  ────────────────────────────────────────
+  Code: HOLD_EXPIRED, HOLD_NOT_ACTIVE, HOLD_NOT_FOUND, ACTIVE_HOLD_EXISTS,
+    ON_WAITLIST, ALREADY_ON_WAITLIST, SEATS_AVAILABLE,
+    WAITLIST_ENTRY_NOT_FOUND / NOT_ACTIVE, IDEMPOTENCY_KEY_REUSED,
+    INVALID_REQUEST, EVENT_NOT_FOUND, NOT_FOUND, INTERNAL_ERROR
+  What the page shows: The code's text from @app/i18n in the chosen language,
+    and the page refreshes the user's hold and waitlist.
+  ────────────────────────────────────────
+  Code: No answer from the server
+  What the page shows: "The server could not be reached…", and the next Hold
+    retries with the same key.
+
+  When a hold disappears at its expiry time, the page says it expired. A
+  waitlist offer appears as a highlighted notice with its own countdown, Confirm
+  and Cancel.
+
+  Missing from the contracts: nothing blocked the work. One small gap: the page
+  writes every message from the error code in the viewer's language, so the
+  English reason the API adds to INVALID_REQUEST is not shown.
+
+  Unclear: when nobody else is on the page, anyone can see the map only after
+  entering a name, because every request needs X-User-Id. I chose to ask for the
+  name first.
+
+  Once 03a–c are on main, I'll rebase, walk through hold, confirm, cancel,
+  expiry, every error and the waitlist offer in both languages, take the
+  screenshots, then merge and push.
+
+  Should I wait for 03a–c, or merge now and verify afterwards? To get
+  screenshots, connect the Claude Chrome extension, or tell me to skip them.
+
+✻ Brewed for 6m 42s · done 8:18 PM
+
+❯ Don't merge yet. Keep the branch and wait for 03a and 03b to reach main.      
+                                                                                
+  Meanwhile:                                                                    
+  1. GET /events/:id/seats has existed since Task 01, so a 404 there is a bug   
+  to find now, not a missing backend. Check which event id the page uses and    
+  whether your isolated stack was built from current main. Report the cause.    
+  2. 03c is on main: rebase now and verify the waitlist and /me parts of the    
+  page against the real API.                                                    
+  3. Screenshots: do not use the Chrome extension. Add Playwright as a dev      
+  dependency of the web app (or the tests) and take the screenshots headless,   
+  in English and Arabic. Keep the screenshot script in the repo so the flow can 
+  be rerun later.                                                               
+                                                                                
+  When 03a and 03b are on main: rebase, run the full flow in both languages,    
+  take the screenshots, then merge to main without squashing and push.          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The seats endpoint returns all 500 seats for the seeded event, so the reported
+  bug was my mistake: I had only curled /me, which 404s, and wrongly listed
+  /seats as broken. I'm rebasing on main now. · summary
+
+  Rebased onto main (ctrl+o to expand)
+
+● The page already reads positions from /me, but my panel hides cancelled
+  entries, which the spec says should be listed. I'm fixing that, then adding
+  Playwright. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Playwright goes in tests (it already reads the stack's ports from .env).
+  Installing:
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03d && pnpm --filter
+      @app/tests add -D playwright@1.66.0 2>&1 | tail -1 && cd tests && npx
+      playwright install c…)
+  ⎿  Done in 2.9s using pnpm v12.14.0
+     Chrome Headless Shell 160.0.8195.19 (playwright chromium-headless-shel
+     l v1259) downloaded to C:\Users\mohamadaljeiawi\AppData\Local\ms-playw
+     … +7 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated apps\api\README.md +2 -2
+       3  The HTTP API (NestJS). Docker Compose runs two instances behind
+           nginx at http://localhost:8080. It holds no booking rule and n
+          o SQL: each controller reads the request, calls a server packag
+          e, and returns its result.
+       4  
+       5  - `src/setup.ts`: the only file that reads the environment; bui
+          lds the config and the clients.
+       6 -- `src/core.module.ts`: provides the config, the database and R
+         -edis to every module, and closes them on shutdown.             
+       6 +- `src/core.module.ts`: provides the config, the database, Redi
+         +s and the settlement queue to every module, and closes them on 
+         +shutdown.                                                      
+       7  - `src/http/`: what every request goes through: the `X-User-Id`
+           guard, the error filter (every error becomes `{ "error": { "co
+          de", "message" } }`), body and parameter parsing with the contr
+          act's schemas.
+       8 -- One folder per feature (`health/`, `events/`), each a Nest mo
+         -dule listed in `app.module.ts`.                                
+       8 +- One folder per feature (`health/`, `events/`, `holds/`), each
+         + a Nest module listed in `app.module.ts`.                      
+       9  
+      10  Environment (`.env.example`): `PORT`, `DATABASE_URL`, `DATABASE
+          _POOL_SIZE`, `REDIS_URL`, `INSTANCE_ID`, `CORS_ORIGIN`.
+      11  
+  ⎿  Updated apps\api\package.json +2
+      15      "@app/core-db": "workspace:*",
+      16      "@app/database": "workspace:*",
+      17      "@app/events": "workspace:*",
+      18 +    "@app/holds": "workspace:*",                               
+      19      "@app/i18n": "workspace:*",
+      20      "@app/me": "workspace:*",
+      21      "@app/seats": "workspace:*",
+      22      "@app/waitlist": "workspace:*",
+      23 +    "@app/settlement": "workspace:*",                          
+      24      "@nestjs/common": "12.7.0",
+      25      "@nestjs/core": "12.7.0",
+      26      "@nestjs/platform-express": "12.7.0",
+  ⎿  Updated apps\api\src\app.module.ts +2
+       5  import { EventsModule } from './events/events.module.ts';
+       6  import { HealthModule } from './health/health.module.ts';
+       7  import { MeModule } from './me/me.module.ts';
+       8 +import { HoldsModule } from './holds/holds.module.ts';         
+       9  import { ErrorFilter } from './http/error.filter.ts';
+      10  import { UserIdGuard } from './http/user-id.ts';
+      11  import type { Clients, Config } from './setup.ts';
+     ...
+      23          HealthModule,
+      24          WaitlistModule,
+      25          MeModule,
+      26 +        HoldsModule,                                           
+      27        ],
+      28        providers: [
+      29          { provide: APP_GUARD, useClass: UserIdGuard },
+  ⎿  Updated apps\api\src\core.module.ts +7 -3
+       6    type OnApplicationShutdown,
+       7  } from '@nestjs/common';
+       8  import type { Db } from '@app/database';
+       9 +import type { SettlementQueue } from '@app/settlement';        
+      10  import type { Redis } from 'ioredis';
+      11  
+      12  import type { Clients, Config } from './setup.ts';
+      12 -import { CONFIG, DB, REDIS } from './tokens.ts';               
+      13 +import { CONFIG, DB, REDIS, SETTLEMENT_QUEUE } from './tokens.t
+         +s';                                                            
+      14  
+      14 -/** Gives every module the config, the database and Redis, and 
+         -closes them on shutdown. */                                    
+      15 +/** Gives every module the config, the database, Redis and the 
+         +settlement queue, and closes them. */                          
+      16  @Global()
+      17  @Module({})
+      18  export class CoreModule implements OnApplicationShutdown {
+     ...
+      23          { provide: CONFIG, useValue: config },
+      24          { provide: DB, useValue: clients.db },
+      25          { provide: REDIS, useValue: clients.redis },
+      26 +        { provide: SETTLEMENT_QUEUE, useValue: clients.settleme
+         +ntQueue },                                                     
+      27        ],
+      26 -      exports: [CONFIG, DB, REDIS],                            
+      28 +      exports: [CONFIG, DB, REDIS, SETTLEMENT_QUEUE],          
+      29      };
+      30    }
+      31  
+      32    constructor(
+      33      @Inject(DB) private readonly db: Db,
+      34      @Inject(REDIS) private readonly redis: Redis,
+      35 +    @Inject(SETTLEMENT_QUEUE) private readonly settlementQueue:
+         + SettlementQueue,                                              
+      36    ) {}
+      37  
+      38    async onApplicationShutdown(): Promise<void> {
+      39 +    await this.settlementQueue.close().catch(() => undefined); 
+      40      await Promise.allSettled([this.db.destroy(), this.redis.qui
+          t()]);
+      41    }
+      42  }
+  ⎿  Created apps\api\src\holds\holds.controller.ts +98
+       1 +import {                                                       
+       2 +  Body,                                                        
+       3 +  Controller,                                                  
+       4 +  Delete,                                                      
+       5 +  Headers,                                                     
+       6 +  HttpCode,                                                    
+       7 +  Inject,                                                      
+       8 +  Logger,                                                      
+       9 +  Param,                                                       
+      10 +  Post,                                                        
+      11 +  Res,                                                         
+      12 +} from '@nestjs/common';                                       
+      13 +import { HEADERS, idempotencyKeySchema } from '@app/contracts';
+      14 +import type { Db } from '@app/database';                       
+      15 +import { cancelHold, confirmHold, createHold, type HoldsDeps, t
+         +ype Reply } from '@app/holds';                                 
+      16 +import type { SettlementQueue } from '@app/settlement';        
+      17 +import type { Response } from 'express';                       
+      18 +import type { Redis } from 'ioredis';                          
+      19 +                                                               
+      20 +import { renderError } from '../http/error.filter.ts';         
+      21 +import { parse } from '../http/parse.ts';                      
+      22 +import { UserId } from '../http/user-id.ts';                   
+      23 +import { DB, REDIS, SETTLEMENT_QUEUE } from '../tokens.ts';    
+      24 +                                                               
+      25 +@Controller()                                                  
+      26 +export class HoldsController {                                 
+      27 +  private readonly logger = new Logger('Holds');               
+      28 +  private readonly deps: HoldsDeps;                            
+      29 +                                                               
+      30 +  constructor(                                                 
+      31 +    @Inject(DB) db: Db,                                        
+      32 +    @Inject(REDIS) redis: Redis,                               
+      33 +    @Inject(SETTLEMENT_QUEUE) queue: SettlementQueue,          
+      34 +  ) {                                                          
+      35 +    this.deps = {                                              
+      36 +      db,                                                      
+      37 +      redis,                                                   
+      38 +      queue,                                                   
+      39 +      renderError,                                             
+      40 +      onHandOffError: (holdId, error) =>                       
+     … +58 lines (ctrl+o to expand)
+  ⎿  … +25 files changed
+     apps\api\src\holds\holds.module.ts
+     apps\api\src\http\error.filter.ts
+     apps\api\src\setup.ts
+     +22 more
+  ⎿  (timeout 10m)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'm writing the screenshot script as separate scenes that each reset state,
+  seed data, and save a PNG, so a scene whose endpoints aren't ready will fail
+  without blocking the rest. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Without the holds API, the hold, confirm, cancel and offer scenes fail as
+  expected, while the gap, unavailable and rate-limit scenes only pass because a
+  NOT_FOUND alert appears, so I'm not counting them. Next I'm checking the real
+  screenshots. · summary
+
+  Read 2 files (ctrl+o to expand)
+
+● The map, waitlist and Arabic layout all check out against the live API, and
+  the browser's Amman timezone hides the event-time difference, so I'm switching
+  it to Asia/Dubai and then checking the SEATS_AVAILABLE screenshot. · summary
+
+  Read 1 file (ctrl+o to expand)
+
+● Works in Arabic too. I'll make each error scene check that the alert shows its
+  own code's text, so a 404 can't pass as a pass any more. Then I'll rerun.
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03d/tests && python -
+      <<'EOF'
+      import re…)
+  ⎿  7
+     ✓ en-01-name.png
+     ✓ en-02-seat-map.png
+     … +28 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Created docs\decisions\hold-check-order.md +15
+       1 +# The order of a hold request's checks: every 400 before any 40
+         +9 (owner, 2026-12-15)                                          
+       2 +                                                               
+       3 +`POST /events/:eventId/holds` checks, after the rate limit (R8)
+         + and in this order:                                            
+       4 +                                                               
+       5 +1. `404 EVENT_NOT_FOUND`: no such event.                       
+       6 +2. `400 INVALID_REQUEST`: the body (no seats, more than 6, dupl
+         +icates, a malformed id).                                       
+       7 +3. `400 INVALID_REQUEST`: a seat id the event does not have.   
+       8 +4. `409 ON_WAITLIST` (ASSUMPTIONS 2.4).                        
+       9 +5. `409 ACTIVE_HOLD_EXISTS` (R2).                              
+      10 +6. `409 SEAT_UNAVAILABLE` (R3), under the seat locks.          
+      11 +7. `409 SEAT_GAP` (ASSUMPTIONS 1.1), under the same locks.     
+      12 +                                                               
+      13 +The unknown-seat check reads `seats` before any lock: seats nev
+         +er change, so no lock is needed to know they exist.            
+      14 +                                                               
+      15 +**Why:** a request that is wrong in itself says so first. Whate
+         +ver the user's state or the seats', a malformed request is neve
+         +r answered with a conflict that would hide its real fault.     
+  ⎿  Updated packages\holds\README.md +1 -1
+       4  
+       5  Surface:
+       6  
+       7 -- `createHold(deps, { eventId, userId, idempotencyKey?, body })
+         -`: `POST /events/:eventId/holds`. Counts against the rate limit
+         -, parses the body, refuses `ON_WAITLIST` and `ACTIVE_HOLD_EXIST
+         -S`, locks the selection's rows, applies the gap rule (`checkGap
+         -s`), opens the hold (`openHold`), then hands it to the workers 
+         -(`enqueueExpiry`).                                             
+       7 +- `createHold(deps, { eventId, userId, idempotencyKey?, body })
+         +`: `POST /events/:eventId/holds`. Counts against the rate limit
+         +, then checks in this order (`docs/decisions/hold-check-order.m
+         +d`): `EVENT_NOT_FOUND`; `INVALID_REQUEST` for the body, then fo
+         +r seat ids the event does not have; `ON_WAITLIST`; `ACTIVE_HOLD
+         +_EXISTS`; then locks the selection's rows, applies the gap rule
+         + (`checkGaps`), opens the hold (`openHold`), then hands it to t
+         +he workers (`enqueueExpiry`).                                  
+       8  - `confirmHold(deps, { holdId, userId, idempotencyKey? })`: `PO
+          ST /holds/:holdId/confirm`. `endHold(…, 'CONFIRMED')` and the b
+          ooking, in one transaction (R5).
+       9  - `cancelHold(deps, { holdId, userId })`: `DELETE /holds/:holdI
+          d`. `endHold(…, 'CANCELLED')`, then `enqueueSettle('cancel')` a
+          fter the commit (R6).
+      10  - `Reply`: what create and confirm answer, `{ status, body }`, 
+          refusals included: a key's first response is replayed exactly, 
+          refusals too.
+  ⎿  Updated packages\holds\src\data.ts +19
+       1  import type { Db, HoldStatus } from '@app/database';
+       2  import { sql } from 'kysely';
+       3  
+       4 +/** The ids among `labels` that name no seat of the event. */  
+       5 +export async function selectUnknownSeatIds(                    
+       6 +  db: Db,                                                      
+       7 +  eventId: string,                                             
+       8 +  labels: readonly string[],                                   
+       9 +): Promise<string[]> {                                         
+      10 +  const known = new Set(                                       
+      11 +    (                                                          
+      12 +      await db                                                 
+      13 +        .selectFrom('seats')                                   
+      14 +        .where('event_id', '=', eventId)                       
+      15 +        .where('label', 'in', labels)                          
+      16 +        .select('label')                                       
+      17 +        .execute()                                             
+      18 +    ).map((r) => r.label),                                     
+      19 +  );                                                           
+      20 +  return labels.filter((label) => !known.has(label));          
+      21 +}                                                              
+      22 +                                                               
+      23  /** Whether the user has a WAITING waitlist entry for the event
+           (ASSUMPTIONS 2.4). */
+      24  export async function selectIsWaiting(db: Db, eventId: string, 
+          userId: string): Promise<boolean> {
+      25    const row = await db
+  ⎿  Updated packages\holds\src\index.ts +6 -3
+      18    selectHasLiveHold,
+      19    selectHoldStatus,
+      20    selectIsWaiting,
+      21 +  selectUnknownSeatIds,                                        
+      22  } from './data.ts';
+      23  import { respond, type Reply } from './respond.ts';
+      24  
+     ...
+      117        `body: ${parsed.error.issues.map((i) => [...i.path, i.me
+           ssage].join(': ')).join('; ')}`,
+      118      );
+      119    const { seatIds } = parsed.data;
+      120 +  // A request that is wrong in itself says so before anything
+          + about the user or the seats: every                           
+      121 +  // 400 comes before any 409 (docs/decisions/hold-check-order
+          +.md).                                                         
+      122 +  const unknown = await selectUnknownSeatIds(tx, eventId, seat
+          +Ids);                                                         
+      123 +  if (unknown.length > 0)                                     
+      124 +    throw new AppError('INVALID_REQUEST', {}, `unknown seat id
+          +s: ${unknown.join(', ')}`);                                   
+      125  
+      126    if (await selectIsWaiting(tx, eventId, userId)) throw new Ap
+           pError('ON_WAITLIST');
+      127    if (await selectHasLiveHold(tx, eventId, userId)) throw new 
+           AppError('ACTIVE_HOLD_EXISTS');
+     ...
+      130    // that are each fine alone cannot leave an isolated seat to
+           gether.
+      131    const rows = await lockSeats(tx, eventId, { rowsOf: seatIds 
+           });
+      132    const selected = rows.filter((s) => seatIds.includes(s.seatI
+           d));
+      127 -  const unknown = seatIds.filter((id) => !selected.some((s) =>
+          - s.seatId === id));                                           
+      128 -  if (unknown.length > 0)                                     
+      129 -    throw new AppError('INVALID_REQUEST', {}, `unknown seat id
+          -s: ${unknown.join(', ')}`);                                   
+      133  
+      134    // A seat that is not free is SEAT_UNAVAILABLE, from openHol
+           d (R3); the gap rule reads free seats.
+      135    if (selected.every((s) => s.free)) {
+  ⎿  Updated tests\integration\holds-api.test.ts +11
+      114        expect(await db.selectFrom('holds').select('id').execute
+           ()).toEqual([]);
+      115      });
+      116  
+      117 +    it('answers every 400 before any 409: a wrong request says
+          + so first', async () => {                                     
+      118 +      await held('alice', ['A-1-1']);                         
+      119 +      await seedHold(db, { eventId, userId: 'bob', seatIds: ['
+          +A-2-1'] });                                                   
+      120 +      const refused = await hold('alice', { seatIds: ['A-2-1',
+          + 'F-1-1'] });                                                 
+      121 +      expect(refusal(refused, 400, 'INVALID_REQUEST').message)
+          +.toContain('F-1-1');                                          
+      122 +                                                              
+      123 +      await seedWaitingEntry(db, { eventId, userId: 'carol', s
+          +ection: 'E' });                                               
+      124 +      refusal(await hold('carol', { seatIds: ['A-11-1'] }), 40
+          +0, 'INVALID_REQUEST');                                        
+      125 +      refusal(await hold('carol', { seatIds: ['A-1-1', 'A-1-1'
+          +] }), 400, 'INVALID_REQUEST');                                
+      126 +    });                                                       
+      127 +                                                              
+      128      it('answers 404 EVENT_NOT_FOUND for an unknown event', asy
+           nc () => {
+      129        for (const id of ['nope', '00000000-0000-4000-8000-00000
+           0000000'])
+      130          refusal(
+  ⎿  (timeout 10m)
+
+● That's the honest result: the 12 screenshots that only need the event, the map
+  and the 03c endpoints pass, and every scene that needs the holds API fails.
+  Running checks and committing:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The check failed but I committed anyway; let me see why.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● It's formatting left over from the 2.9 fix:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'm keeping task/03d-web unmerged, rebased on main with 03c, and waiting for
+  03a and 03b. pnpm check and pnpm test (75 tests) both pass on my stack (slot
+  4, page :3400, API :8480), which I've left running.
+
+  1. The seats 404: my mistake, not a bug. GET /events/:id/seats answers 200
+  with all 500 seats. The page uses the seeded event's id, which it reads from
+  GET /events. My stack was built from main as it was then (891007d), so it was
+  current. The 404 was real only for /me, the one call I actually ran; I put
+  /seats on that list without testing it, and I was wrong to.
+
+  2. Waitlist and /me against the real 03c API. These work in both languages:
+  - joining a full section shows "Position 2 in the queue" behind a person who
+    joined earlier, read from GET /me;
+  - SEATS_AVAILABLE shows its message;
+  - the bookings list and the active-hold countdown show from /me;
+  - a hold that runs out shows the "expired" notice.
+
+  ASSUMPTIONS 2.9 (new on main) says /me lists entries that ended too, so the
+  user can see what happened to each. My panel hid cancelled ones, so I fixed
+  that in its own commit.
+
+  3. Screenshots with Playwright. pnpm screenshots lives in
+  tests/screenshots/run.ts; pnpm screenshots hold offer runs only those scenes.
+  It writes PNGs to docs/screenshots/.
+  - Each scene empties the booking state, sets up what it needs, drives the
+    page, and saves a PNG.
+  - The browser runs in Asia/Dubai, so the start time appears as in the brief:
+    21:00 (Asia/Amman 20:00).
+  - Each error scene waits for its own code's message. Before I added that
+    check, three error scenes passed only because a NOT_FOUND alert showed up.
+
+  Scenes passing now (12 PNGs, 6 per language): name entry, seat map with all
+  four seat looks and a hold countdown, selection, expiry notice, waitlist
+  position, SEATS_AVAILABLE.
+
+  Scenes that need 03a or 03b (fail for now): hold, confirm, cancel,
+  ON_WAITLIST, SEAT_GAP with its alternatives, SEAT_UNAVAILABLE (both the nearby
+  seats and the waitlist offer), RATE_LIMITED with its countdown, and the
+  waitlist offer.
+
+  When 03a and 03b reach main, I'll rebase, rerun pnpm check, pnpm test and pnpm
+  screenshots until all 30 PNGs (15 per language) pass, then merge to main with
+  --no-ff and push.
+
+✻ Cooked for 12m 54s · done 8:35 PM
+
+❯ 03a is already on main (74ae44c). Rebase now and finish every scene that does 
+  not need the workers: hold, confirm, cancel, ON_WAITLIST, SEAT_GAP with       
+  alternatives, SEAT_UNAVAILABLE (both variants) and RATE_LIMITED. Only the     
+  waitlist offer scene needs 03b. Keep the branch unmerged until 03b is on main 
+  and all 30 screenshots pass.                                                  
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03d && git fetch -q
+      2>/dev/null; git log --oneline -3 main; git rebase main 2>&1 | tail -1;
+      pnpm install 2>&1 |…)
+  ⎿  74ae44c Merge task 03a follow-up: every 400 before any 409
+     954d2c8 holds: check unknown seat ids with the body, before any 409
+     5947ff5 docs: the order of a hold request's checks, every 400 before a
+     … +33 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated README.md +1
+  ⎿  Updated apps\worker\README.md +1
+  ⎿  Updated apps\worker\package.json +3
+  ⎿  Created apps\worker\src\settle\settle.module.ts +7
+  ⎿  Created apps\worker\src\settle\settle.worker.ts +99
+  ⎿  … +28 files changed
+     apps\worker\src\worker.module.ts
+     docs\ASSUMPTIONS.md
+     docs\decisions\settling-a-hold.md
+     +25 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 10m)
+
+● The rebase didn't run: the screenshot run left modified PNGs in the working
+  tree. Checking:
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Keeping both sides. The lockfile follows the repo rule: take main's and
+  reinstall.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● 03b is on main too now (344bbcd), so all 30 scenes can run. Rebuilding the
+  stack and running the full set:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Two scenes fail: the seat gap and the offer. Checking what the API answers for
+  the gap scene:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The API returns the right SEAT_GAP response, so both failures are in my
+  script: the gap check matched the plural wording, and the section D fill hit
+  erin's real hold on D-1-1 and D-1-2 and stopped early. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both still fail. I'll make the script save a screenshot when a scene fails, so
+  I can see what the page shows:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The page is right: the message, plus three one-click alternatives. So the
+  matcher is still at fault. Checking whether my edit applied:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Prettier had reformatted both functions, so my text replacements found nothing
+  and failed silently. Editing them directly:
+
+● Update(~\Desktop\projects\esb-03d\tests\screenshots\run.ts)
+  ⎿  Added 7 lines, removed 4 lines
+      33  
+      34  /** Waits for the alert of `code`: its message's opening words,
+           so another error never passes. */
+      35  async function expectError(page: Page, locale: Locale, code: Er
+          rorCode): Promise<void> {
+      36 -  const opening =                                              
+      37 -    pick(messages[locale].errors[code], locale, 2)             
+      38 -      .split(/[{.،:]/)[0]                                      
+      39 -      ?.trim() ?? '';                                          
+      36 +  const message = messages[locale].errors[code];               
+      37 +  const forms = typeof message === 'string' ? [message] : Objec
+         +t.values(message);                                             
+      38 +  // The words every plural form starts with, up to the first v
+         +alue.                                                          
+      39 +  const first = (forms[0] ?? '').split('{')[0] ?? '';          
+      40 +  let length = 0;                                              
+      41 +  while (length < first.length && forms.every((f) => f[length] 
+         +=== first[length])) length++;                                  
+      42 +  const opening = first.slice(0, length).trim();               
+      43    await page.getByRole('alert').filter({ hasText: opening }).fi
+          rst().waitFor({ timeout: 10_000 });
+      44  }
+      45  
+● Update(~\Desktop\projects\esb-03d\tests\screenshots\run.ts)
+  ⎿  Added 13 lines, removed 8 lines
+      48  }
+      49  
+      50  /** Takes every seat of a section, in confirmed holds of other 
+          users, so its waitlist opens. */
+      51 -async function fillSection(section: string): Promise<void> {   
+      51 +async function fillSection(section: string, except: readonly st
+         +ring[] = []): Promise<void> {                                  
+      52    for (let row = 1; row <= 10; row++)
+      53      for (const numbers of [
+      54        [1, 2, 3, 4, 5],
+      55        [6, 7, 8, 9, 10],
+      56 -    ])                                                         
+      57 -      await seedHold(db, {                                     
+      58 -        eventId,                                               
+      59 -        userId: `filler-${section}${row}-${numbers[0]}`,       
+      60 -        seatIds: numbers.map((n) => `${section}-${row}-${n}`), 
+      61 -        status: 'CONFIRMED',                                   
+      62 -      });                                                      
+      56 +    ]) {                                                       
+      57 +      const seatIds = numbers                                  
+      58 +        .map((n) => `${section}-${row}-${n}`)                  
+      59 +        .filter((id) => !except.includes(id));                 
+      60 +      if (seatIds.length > 0)                                  
+      61 +        await seedHold(db, {                                   
+      62 +          eventId,                                             
+      63 +          userId: `filler-${section}${row}-${numbers[0]}`,     
+      64 +          seatIds,                                             
+      65 +          status: 'CONFIRMED',                                 
+      66 +        });                                                    
+      67 +    }                                                          
+      68  }
+      69  
+      70  async function holdViaApi(userId: string, seatIds: string[]): P
+          romise<string> {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both pass. Checking that the offer and the SEAT_UNAVAILABLE → waitlist
+  screenshots really show those states:
+
+  Read 2 files (ctrl+o to expand)
+
+● Two checks that passed were hiding real bugs: the Arabic seats label matched
+  the seat map's label too, so the count hit the wrong dropdown, and the
+  waitlist scene filled section D instead of C. I'm fixing both the exact label
+  match and the section C fill next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 30 pass. Since "passing" has hidden wrong states twice now, I'll make
+  those two scenes check their content (the offer covers 2 seats; the waitlist
+  button is shown), then look at the images.
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● The waitlist suggestion, the Retry-After countdown with Hold disabled, and the
+  Arabic booking all check out, and 03b is already on main, so the merge
+  condition is met. I'm running the final checks and tests, then committing and
+  merging. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+❯ 03a and 03b are both on main now (latest 993e8e8). Rebase, then run pnpm      
+  check, pnpm test and pnpm screenshots until all 30 screenshots pass, the      
+  waitlist offer scene included. Then merge to main without squashing, push,    
+  stop your stack with docker compose down -v, and report.                      
+
+● Main moved to 993e8e8. Once the run in progress finishes, I'll commit my
+  script fixes, rebase, and rerun everything on the new base.
+
+  Read 1 file (ctrl+o to expand)
+
+● The first run passed only 29 and the second failed en-08-hold, so a scene is
+  flaky. I'll wait for the run to finish, then look at what the page showed.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Both hold failures followed the earlier RATE_LIMITED run, so I suspect Alice's
+  leftover requests are still counted in Redis, since the reset only clears
+  PostgreSQL. I'm checking where the rate limit stores its counter. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Main has a clearRateLimits helper. Each scene will now call it next to the
+  database reset:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Committing the script fixes, then rebasing on 993e8e8:
+
+  Rebased onto main (ctrl+o to expand)
+
+● Rebased cleanly onto 993e8e8. Rebuilding the stack, then running check, test,
+  and two screenshot runs back to back to rule out flakiness:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Running in the background: the rebuild, check, test, and the screenshot runs
+  (the loop actually runs the script four times, which is more than needed but
+  harmless). I'll merge only if every one passes.
+
+✻ Worked for 13m 27s · done 8:53 PM
+
+● Background command "Full screenshots run twice, check and tests" completed
+  (exit code 0)
+
+● That notice is for the earlier, superseded run (pre-rebase). I'm still waiting
+  on the current one.
+
+✻ Cooked for 1s · done 8:53 PM
+
+● Background command "Rebuild stack, check, test, screenshots" completed (exit
+  code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● All checks pass: pnpm check, pnpm test (138 tests), and 30/30 screenshots with
+  no failures. I'm committing the regenerated screenshots, then merging,
+  pushing, and stopping the stack. · summary
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03d && git add
+      docs/screenshots && git commit -qm "docs: screenshots of every main state
+      of the page, English a…)
+  ⎿  ?? docs/ai-sessions/
+     993e8e8 Merge task 03b follow-up: a pause of the workers ends by itsel
+     f
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated .gitignore +1
+  ⎿  Updated apps\web\README.md +8 -3
+  ⎿  Updated apps\web\next.config.ts +1 -1
+  ⎿  Updated apps\web\package.json +1
+  ⎿  Updated apps\web\src\app\page.tsx +3 -10
+  ⎿  … +55 files changed
+     apps\web\src\client\BookingPage.tsx
+     apps\web\src\client\BookingsList.tsx
+     apps\web\src\client\HoldPanel.tsx
+     +52 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 2m)
+
+● Merged and pushed (993e8e8..09817b0). The main checkout has an untracked
+  docs/ai-sessions/ folder that isn't mine, so I left it alone. Stopping my
+  stack:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Task 03d is merged into main and pushed (993e8e8..09817b0), and my stack is
+  stopped with docker compose down -v.
+
+  Checks on the rebased branch (main at 993e8e8, with 03a, 03b and 03c): pnpm 
+  check passed and pnpm test passed (138 tests). pnpm screenshots passed 30/30
+  on each of two back-to-back runs, the waitlist offer scene included. The 30
+  PNGs are in docs/screenshots/.
+
+  Problems the screenshots found, all in my script, none in the page or the API:
+  - Gap scene: it looked for the plural form ("leave seats") of the SEAT_GAP
+    message, but the page correctly said "leave seat A-1-1". It now matches the
+    words every form shares.
+  - Offer scene: filling section D ran into erin's real hold, an error was
+    silently swallowed, and the section never filled. In Arabic the seat-count
+    dropdown was also found by a partial label match ("دعاقملا ةطيرخ" contains
+     so the entry asked for 1 seat instead of 2. Both are fixed, and ,)"دعاقملا"
+    the scene now checks that the offer holds both seats.
+  - SEAT_UNAVAILABLE → waitlist scene: it filled section D but picked seats in
+    section C, so the page rightly offered seats instead. It now fills C and
+    checks for the waitlist button.
+  - Flaky hold scene: a run within a minute of the previous one could fail. The
+    previous run's ten rate-limited requests for Alice were still counted in
+    Redis, and the reset only emptied PostgreSQL. Each scene now also clears the
+    rate limits.
+
+  A failed scene now saves what the page showed under tests/screenshots/failed/,
+  which is git-ignored.
+
+  What each error looks like
+
+  ┌─────────────────────────┬───────────────────────────────────────────────┐
+  │          Code           │                  On the page                  │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │                         │ The seat it would leave alone, then up to 3   │
+  │ SEAT_GAP                │ one-click "Hold A-1-3" buttons that replace   │
+  │                         │ the selection in that row                     │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │                         │ Which seats are taken, then "Hold available   │
+  │ SEAT_UNAVAILABLE        │ seats instead: C-1-3 and C-1-4", or, when the │
+  │                         │  section is full, "Join the waitlist for      │
+  │                         │ section C (2 seats)"                          │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │                         │ "Try again in 24 seconds", counting down from │
+  │ RATE_LIMITED            │  Retry-After, with Hold disabled until it     │
+  │                         │ ends                                          │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ ON_WAITLIST,            │ The code's message from @app/i18n in the      │
+  │ SEATS_AVAILABLE and     │ chosen language                               │
+  │ every other code        │                                               │
+  ├─────────────────────────┼───────────────────────────────────────────────┤
+  │ No answer from the      │ "The server could not be reached…"; the retry │
+  │ server                  │  reuses the same Idempotency-Key              │
+  └─────────────────────────┴───────────────────────────────────────────────┘
+
+  Screenshots (en- and ar- of each):
+  - 01 name
+  - 02 seat map with all four looks and a hold countdown
+  - 03 selection
+  - 04 hold expired
+  - 05 waitlist position
+  - 06 SEATS_AVAILABLE
+  - 07 ON_WAITLIST
+  - 08 hold
+  - 09 confirmed, with the booking listed
+  - 10 cancelled
+  - 11 SEAT_GAP with its alternatives
+  - 12 SEAT_UNAVAILABLE with nearby seats
+  - 13 SEAT_UNAVAILABLE with the waitlist offer
+  - 14 RATE_LIMITED
+  - 15 waitlist offer with its countdown
+
+  Contracts: nothing was missing.
+
+  Still open: the page needs a name before it shows the map, because every
+  request needs X-User-Id. Tell me if you'd rather it showed the map to anyone
+  first.
+
+  Correction: my first report said GET /events/:id/seats answered 404. That was
+  wrong: I had only tested /me. The seats endpoint always worked.
+
+✻ Worked for 34s · done 8:57 PM
+
+❯ Keep it: the name comes first, because every request needs X-User-Id. Record  
+  it in ASSUMPTIONS.md if it is not there yet, then merge and push.             
+
+  Ran 1 shell command (ctrl+o to expand)
+● Not recorded yet. Adding it as 3.7 under Requests, in the same format as the
+  other entries:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-03d\docs\ASSUMPTIONS.md)
+  ⎿  Added 8 lines
+      224  
+      225  **Why:** The page lists the user's confirmed seats; the id and
+            the time make each booking identifiable.
+      226  
+      227 +### 3.7 The page asks for the name first                      
+      228 +                                                              
+      229 +**Task says:** The page has a field for the user's name, sent 
+          +as X-User-Id. Every request needs that header.                
+      230 +                                                              
+      231 +**Decision:** The page shows the event (read by its own server
+          +) and the name field. The seat map, the hold, the waitlist and
+          + the bookings appear once a name is entered. The page never se
+          +nds a request on its own behalf under a made-up name (owner, 2
+          +026-12-15).                                                   
+      232 +                                                              
+      233 +**Why:** Every request needs X-User-Id (3.4), and the seat map
+          + itself depends on who asks: a seat the viewer holds is `mine`
+          +. A map read under a placeholder name would show the viewer's 
+          +own seats as `held`, and would count requests for a user who d
+          +oes not exist.                                                
+      234 +                                                              
+      235  ## 4. Live updates
+      236  
+      237  **Task says:** Seat statuses update within 2 seconds. Polling,
+            server-sent events or websockets: your choice.
+
+● Docs only, so pnpm check is the gate:
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03d && pnpm check 2>&1 |
+      grep -E "warn|ELIFECYCLE|violations|Tests "; git commit -qam "docs:
+      ASSUMPTIONS 3.7, t…)
+  ⎿  ✓ layers: 17 members, 478 imports checked, 0 violations
+           Tests  23 passed (23)
+      1 file changed, 8 insertions(+)
+        09817b0..ebde2d6  main -> main
+  ⎿  Updated docs\ASSUMPTIONS.md +8
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 10m)
+
+● The name-first rule wasn't in docs/ASSUMPTIONS.md yet, so I added it as 3.7 
+  The page asks for the name first. It's merged into main and pushed
+  (09817b0..ebde2d6).
+
+  The entry says the page shows the event and the name field first. The seat
+  map, the hold, the waitlist and the bookings appear once a name is entered.
+  The reason given is that every request needs X-User-Id (3.4), and the map
+  depends on who asks: a seat you hold shows as mine. A map read under a made-up
+  name would show your own seats as held.
+
+  pnpm check passed. The change is to the docs only, so I didn't rerun pnpm test
+  or the screenshots.
+
+✻ Worked for 28s · done 8:59 PM

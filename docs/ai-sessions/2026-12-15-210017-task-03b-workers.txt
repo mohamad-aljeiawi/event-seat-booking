@@ -1,0 +1,1030 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with high
+     effort
+
+❯ Task 03b: Workers                                                             
+                                                                                
+  Context                                                                       
+                                                                                
+  Read CLAUDE.md, docs/TASK.md, docs/ASSUMPTIONS.md, the decisions folder and   
+  the skills first. Use the shared definitions from Task 02 (seat availability, 
+  hold lifecycle, hand-off to the workers, per-user lock). Do not write         
+  another version of them.                                                      
+                                                                                
+  Three other agents work in parallel with you: holds API (03a), waitlist and   
+  /me (03c), and the web page (03d).                                            
+                                                                                
+  Working in parallel                                                           
+                                                                                
+  - Work in your own git worktree, on branch task/03b-workers, created from the 
+  latest main. Run your own isolated stack as described in CLAUDE.md.           
+  - Touch only what this task owns. In shared areas (contracts, migrations,     
+  ASSUMPTIONS.md), keep changes small and additive.                             
+  - When done: rebase on main, rerun the checks and tests, merge to main        
+  without squashing, and push.                                                  
+                                                                                
+  What "done" looks like                                                        
+                                                                                
+  Background work runs on both worker processes and follows:                    
+                                                                                
+  - Expiry (R4, R5): a hold that passes its expiresAt is ended promptly. A      
+  confirm and an expiry racing on the same hold produce exactly one consistent  
+  result: either the booking exists, or the seats are released. Never both,     
+  never neither.                                                                
+  - Released seats (R6, R7): after an expiry or a cancel, the seats go to the   
+  waitlist or back on sale, following ASSUMPTIONS.md 2.5 to 2.9:                
+    - join order;                                                               
+    - "fits" against all free seats in the section;                             
+    - adjacent seats in one row when possible, otherwise any free seats;        
+    - each seat to at most one entry, each entry at most one offer;             
+    - back on sale at once if no entry fits.                                    
+  - Offers: an offer is a normal 10-minute hold marked as coming from the       
+  waitlist. It ends the same way as any hold (confirm, cancel or expiry), and   
+  its released seats go through the same flow again.                            
+  - Exactly once (R10): each expiry and each offer happens exactly once with 2  
+  workers running, including when a worker crashes in the middle and restarts.  
+  - Recovery: the recovery path from the Task 02 contract works. Seats are      
+  never stuck after a lost job or a crash.                                      
+                                                                                
+  Provide what the tests need to drive the workers deterministically: a way to  
+  run the expiry processing directly, and a way to make a worker fail after its 
+  first database write. These hooks must be impossible to trigger in normal     
+  running.                                                                      
+                                                                                
+  Tests (integration, against the real Postgres and Redis, no mocks)            
+                                                                                
+  - T2: make a hold reach its expiry time, then run the confirm and the expiry  
+  processing at the same moment. Repeat 50 times. Every run ends with exactly   
+  one consistent result.                                                        
+  - T3: a worker crashes in the middle of giving released seats to the waitlist 
+  (after its first database write), then restarts. No seat is offered to two    
+  entries, and no entry gets two offers.                                        
+  - Also: offer seat choice (adjacent run found, and the fallback), an entry    
+  that does not fit is skipped and keeps its place, seats go back on sale when  
+  nobody fits, and an expired offer moves the seats to the next entry.          
+                                                                                
+  The POST /holds/:holdId/confirm endpoint may not exist yet when you start     
+  (Task 03a builds it). For T2, race the expiry against the same confirm        
+  operation the endpoint will use, and switch T2 to the real endpoint once 03a  
+  is on main.                                                                   
+                                                                                
+  Limits                                                                        
+                                                                                
+  - No API endpoints, no page work, no live updates.                            
+  - Database clock for all time logic.                                          
+                                                                                
+  Report back                                                                   
+                                                                                
+  - How "exactly once" is guaranteed, and what happens on a crash at each step. 
+  - How the confirm against expiry race is decided.                             
+  - Test output.                                                                
+  - Anything unclear. Ask, don't guess.                                         
+
+● I'll start by reading the brief, assumptions, decisions and skills.
+
+  Read 1 file, ran 3 shell commands (ctrl+o to expand)
+
+● Now the code: seats, settlement, booking, the worker app and the tests.
+
+  Read 1 file, ran 5 shell commands (ctrl+o to expand)
+
+● Let me check what 03a has so far, plus a few remaining pieces (contracts
+  errors, existing test patterns, the BullMQ version's API).
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● 03a has only begun (packages/holds untracked, no confirm yet), so T2 will
+  start against the same @app/seats confirm operation. Setting up my worktree
+  and stack now.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● 03c took slot 3 (matching its letter), so I'll take slot 2.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● One product rule isn't settled by the brief, ASSUMPTIONS or the decisions, and
+  it changes how the offer loop works, so I need your answer:
+
+● Answered Claude's questions:
+  ⎿  · When one expiry or cancel frees seats in a section, how many waitlist 
+     entries can get an offer from that release? Example: 6 seats freed in B; 
+     the queue is Ann (2), Bob (4). R7 says "the first waiting entry whose count
+     fits gets an offer", and also "each released seat goes to at most one 
+     entry". ASSUMPTIONS 2.5–2.7 don't say which. → Keep offering (Recommended)
+
+● Owner's answer: keep offering down the queue. Now checking the installed
+  BullMQ's API for what the worker needs.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+❯ Record this in ASSUMPTIONS.md 2.6 with the reason: released seats never go on 
+  sale while someone in the queue still fits them, so one release can produce   
+  several offers, in join order.                                                
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-03b\docs\ASSUMPTIONS.md)
+  ⎿  Added 3 lines
+      122  - Search order: rows 1 to 10, lowest seat numbers first. The f
+           irst run of `count` consecutive free seats is used.
+      123  - If no row has such a run, the offer takes any free seats in 
+           the section, nearest rows and lowest numbers first.
+      124  - Each released seat goes to at most one entry, and each entry
+            gets at most one offer (R7).
+      125 +- **One release can produce several offers, in join order.** A
+          +fter an offer, the next entries are checked against the free s
+          +eats that are left, and every entry that still fits gets its o
+          +wn offer. Only the seats nobody fits go back on sale. Example:
+          + 6 seats are released in B and the queue is Ann (2), then Bob 
+          +(4): Ann is offered 2 and Bob 4 (owner, 2026-12-15).          
+      126  
+      127 +**Why:** Released seats never go on sale while someone in the 
+          +queue still fits them. Stopping after the first offer would pu
+          +t the rest on sale to anyone who arrives now, ahead of the peo
+          +ple who waited.                                               
+      128 +                                                              
+      129  ### 2.7 When nobody in the queue fits
+      130  
+      131  **Task says:** If no entry fits, the seats go back on sale.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Recorded and committed (9578c7e). I'll start my stack building in the
+  background while I write the code.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now writing the code. First the pure seat choice for an offer, in
+  packages/booking (where the package rules put "which seats an offer gets"),
+  with unit tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Background command "Build and start the isolated slot-2 stack" completed (exit
+  code 0)
+
+● Stack is up. seat-availability.test.ts seeds holds that ended 5 s and 60 s
+  ago, which my sweep is allowed to pick up right away. Let me read it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Those tests observe unsettled holds that the sweep could settle mid-test once
+  real workers run, so I'll add a pause helper and use it there before writing
+  the offer rule. · summary
+
+● Write(~\Desktop\projects\esb-03b\packages\booking\src\offer.ts)
+  ⎿  Wrote 27 lines to
+     ~\Desktop\projects\esb-03b\packages\booking\src\offer.ts
+       1 import type { SeatState } from './gap.ts';
+       2 
+       3 /**
+       4  * ASSUMPTIONS 2.6: the seats a waitlist offer of `count` seats 
+         gets in one section, given the
+       5  * state of every seat in that section. Undefined when the entry
+          does not fit: the whole section
+       6  * has fewer than `count` free seats.
+       7  *
+       8  * The first run of `count` free seats next to each other in one
+     … +20 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03b\packages\booking\src\offer.test.ts)
+  ⎿  Wrote 58 lines to
+     ~\Desktop\projects\esb-03b\packages\booking\src\offer.test.ts
+       1 import { describe, expect, it } from 'vitest';
+       2 
+       3 import type { SeatState } from './gap.ts';
+       4 import { chooseOfferSeats } from './offer.ts';
+       5 import { formatSeatId } from './seat-id.ts';
+       6 
+       7 /** A section from pictures, one per row from row 1: `.` free, `
+         x` taken, seat 1 first. */
+       8 function section(...rows: string[]): SeatState[] {
+       9   return rows.flatMap((picture, r) =>
+     … +49 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the server package that settles a hold: packages/release (layer 4).
+
+  Ran 1 shell command (ctrl+o to expand)
+● Write(~\Desktop\projects\esb-03b\packages\release\src\data.ts)
+  ⎿  Wrote 70 lines to
+     ~\Desktop\projects\esb-03b\packages\release\src\data.ts
+       1 import type { Db, HoldStatus } from '@app/database';
+       2 import { sql } from 'kysely';
+       3 
+       4 export interface HoldState {
+       5   event_id: string;
+       6   status: HoldStatus;
+       7   past_expiry: boolean;
+       8 }
+       9 
+      10 /** The hold's status and whether the database clock has passed 
+     … +61 lines (~2 KB) (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03b\packages\release\src\index.ts)
+  ⎿  Wrote 180 lines to
+     ~\Desktop\projects\esb-03b\packages\release\src\index.ts
+       1 import { chooseOfferSeats, parseSeatId } from '@app/booking';
+       2 import type { Db } from '@app/database';
+       3 import {
+       4   endHold,
+       5   lockSeatsOfHold,
+       6   openHold,
+       7   readSection,
+       8   releaseSeats,
+       9   type SeatRecord,
+      10 } from '@app/seats';
+     … +170 lines (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-03b\packages\release\src\index.ts)
+  ⎿  Added 1 line, removed 1 line
+      142        expiresAt: opened.expiresAt,
+      143      });
+      144      const taken = new Set(chosen.map((s) => s.key));
+      145 -    seats = seats.map((s) =>                                  
+      145 +    seats = seats.map((s): SeatRecord =>                      
+      146        taken.has(s.key) ? { ...s, free: false, availability: 'H
+           ELD', holdId: opened.holdId } : s,
+      147      );
+      148    }
+
+● Write(~\Desktop\projects\esb-03b\packages\release\README.md)
+  ⎿  Wrote 11 lines to
+     ~\Desktop\projects\esb-03b\packages\release\README.md
+      1 # @app/release
+      2 
+      3 What a worker does with a hold that has ended: one transaction th
+        at expires it, releases its seats and offers them down the waitli
+        st (R4 to R7, R10; `docs/decisions/settlement-hand-off.md`, `docs
+        /decisions/settling-a-hold.md`).
+      4 
+      5 Surface:
+      6 
+      7 - `settleHold(db, holdId, options?)`: the settlement itself. `{ s
+     … +5 lines (ctrl+o to expand)
+
+● Now the worker app: a settle job module.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Clean. Committing the package, then the worker module.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Rebuilding the stack with the workers in the background while I write the
+  tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While that builds: test support. A pause helper for the running workers, a
+  global setup that always resumes them, and helpers to fill a section and read
+  the waitlist's outcome.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Section-filling and waitlist-reading helpers go in a new file, not the shared
+  holds.ts:
+
+● Write(~\Desktop\projects\esb-03b\tests\support\offers.ts)
+  ⎿  Wrote 92 lines to ~\Desktop\projects\esb-03b\tests\support\offers.ts
+       1 import type { Db } from '@app/database';
+       2 import { sql } from 'kysely';
+       3 
+       4 import { seedHold } from './holds.ts';
+       5 
+       6 /**
+       7  * Books every seat of the section except `free`, with confirmed
+          holds of up to 6 seats, so a test
+       8  * controls exactly which seats are free: a section with a queue
+          is a full one (ASSUMPTIONS 2.3).
+     … +84 lines (ctrl+o to expand)
+
+● Background command "Rebuild the stack and read the worker logs" completed
+  (exit code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● Both workers are up and processing settle-holds. Now the tests: T3 first.
+
+● Write(~\Desktop\projects\esb-03b\tests\integration\t3-worker-crash.test.ts)
+  ⎿  Wrote 196 lines to
+     ~\Desktop\projects\esb-03b\tests\integration\t3-worker-crash.test.ts
+       1 import { createDatabase } from '@app/core-db';
+       2 import type { Database, Db } from '@app/database';
+       3 import { settleHold, type SettleWrite } from '@app/release';
+       4 import { sql } from 'kysely';
+       5 import { afterAll, beforeAll, beforeEach, describe, expect, it }
+          from 'vitest';
+       6 
+       7 import { seededEventId } from '../support/api.ts';
+       8 import { openDatabase, resetBookingState } from '../support/db.t
+         s';
+     … +188 lines (ctrl+o to expand)
+
+● The connection-kill variant breaks because pg emits an unhandled error event
+  on an idle checked-out client, so I'm moving the crash points into a child
+  process that calls process.exit after the chosen write. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Prettier just reformatted those. The execFile callback that throws is sloppy,
+  so I'll replace it with spawn and keep stderr for failure messages.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● T3 passes, all 7. The exit code 70 shows each crash point was reached, and the
+  unchanged snapshot shows the writes before it were rolled back. Now T2.
+
+● Write(~\Desktop\projects\esb-03b\tests\integration\t2-confirm-vs-expiry.test.t
+       s)
+  ⎿  Wrote 107 lines to ~\Desktop\projects\esb-03b\tests\integration\t2-con
+     firm-vs-expiry.test.ts
+       1 import type { Db } from '@app/database';
+       2 import { settleHold, type Settlement } from '@app/release';
+       3 import { endHold, lockUser, type EndHoldResult } from '@app/seat
+         s';
+       4 import { sql } from 'kysely';
+       5 import { afterAll, beforeAll, describe, expect, it } from 'vites
+         t';
+       6 
+       7 import { seededEventId } from '../support/api.ts';
+       8 import { openDatabase, resetBookingState } from '../support/db.t
+     … +100 lines (~4 KB) (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● T2 gets both outcomes every time (about 19 booked and 31 released per 50
+  runs), and every run is consistent. Next, the offer behaviour tests.
+
+● Write(~\Desktop\projects\esb-03b\tests\integration\offers.test.ts)
+  ⎿  Wrote 253 lines to
+     ~\Desktop\projects\esb-03b\tests\integration\offers.test.ts
+       1 import type { Db } from '@app/database';
+       2 import { settleHold } from '@app/release';
+       3 import { endHold } from '@app/seats';
+       4 import { sql } from 'kysely';
+       5 import { afterAll, beforeAll, beforeEach, describe, expect, it }
+          from 'vitest';
+       6 
+       7 import { seededEventId } from '../support/api.ts';
+       8 import { openDatabase, resetBookingState } from '../support/db.t
+         s';
+     … +245 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 12 unit tests pass; next I'm running the end-to-end tests against the real
+  docker workers covering prompt expiry, cancellation, sweep recovery after a
+  lost job, and crash recovery. · summary
+
+● Write(~\Desktop\projects\esb-03b\tests\integration\workers.test.ts)
+  ⎿  Wrote 126 lines to
+     ~\Desktop\projects\esb-03b\tests\integration\workers.test.ts
+       1 import type { Db } from '@app/database';
+       2 import { settleHold } from '@app/release';
+       3 import { enqueueExpiry, enqueueSettle, settleJobId, SWEEP_GRACE_
+         SECONDS } from '@app/settlement';
+       4 import { sql } from 'kysely';
+       5 import { afterAll, beforeAll, beforeEach, describe, expect, it }
+          from 'vitest';
+       6 
+       7 import { seededEventId } from '../support/api.ts';
+       8 import { openDatabase, resetBookingState } from '../support/db.t
+     … +119 lines (~4 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+● All 4 pass against the real processes. Let me check in the worker logs that
+  both processes took jobs and that the sweep did the recoveries.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Worker-2 took the expiry and cancel jobs, worker-1 the first recovery, and the
+  sweep finished the crashed settlement. I'm now pausing the three test files
+  that read unsettled holds so the running workers can't change state under
+  them. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The settlement test already builds its own queue; it gets the same helper.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The full suite passes: 11 files, 65 tests. Now pnpm check.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Tests may not use console. Vitest's test annotations report the tally instead;
+  let me check whether they show up in the default reporter.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-03b/tests && npx vitest
+      run integration/t2-confirm-vs-expiry.test.ts --reporter=verbose 2>&1 |
+      grep -iE "runs|✓…)
+  ⎿   ✓ integration/t2-confirm-vs-expiry.test.ts > T2: a confirm and an exp
+     iry race at the expiry time > ends each of 50 runs with exactly one co
+     nsistent result (R5) 6758ms
+          ↳ 20 runs booked, 30 runs expired and released
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Created docs\decisions\hold-check-order.md +15
+       1 +# The order of a hold request's checks: every 400 before any 40
+         +9 (owner, 2026-12-15)                                          
+       2 +                                                               
+       3 +`POST /events/:eventId/holds` checks, after the rate limit (R8)
+         + and in this order:                                            
+       4 +                                                               
+       5 +1. `404 EVENT_NOT_FOUND`: no such event.                       
+       6 +2. `400 INVALID_REQUEST`: the body (no seats, more than 6, dupl
+         +icates, a malformed id).                                       
+       7 +3. `400 INVALID_REQUEST`: a seat id the event does not have.   
+       8 +4. `409 ON_WAITLIST` (ASSUMPTIONS 2.4).                        
+       9 +5. `409 ACTIVE_HOLD_EXISTS` (R2).                              
+      10 +6. `409 SEAT_UNAVAILABLE` (R3), under the seat locks.          
+      11 +7. `409 SEAT_GAP` (ASSUMPTIONS 1.1), under the same locks.     
+      12 +                                                               
+      13 +The unknown-seat check reads `seats` before any lock: seats nev
+         +er change, so no lock is needed to know they exist.            
+      14 +                                                               
+      15 +**Why:** a request that is wrong in itself says so first. Whate
+         +ver the user's state or the seats', a malformed request is neve
+         +r answered with a conflict that would hide its real fault.     
+  ⎿  Updated packages\holds\README.md +1 -1
+       4  
+       5  Surface:
+       6  
+       7 -- `createHold(deps, { eventId, userId, idempotencyKey?, body })
+         -`: `POST /events/:eventId/holds`. Counts against the rate limit
+         -, parses the body, refuses `ON_WAITLIST` and `ACTIVE_HOLD_EXIST
+         -S`, locks the selection's rows, applies the gap rule (`checkGap
+         -s`), opens the hold (`openHold`), then hands it to the workers 
+         -(`enqueueExpiry`).                                             
+       7 +- `createHold(deps, { eventId, userId, idempotencyKey?, body })
+         +`: `POST /events/:eventId/holds`. Counts against the rate limit
+         +, then checks in this order (`docs/decisions/hold-check-order.m
+         +d`): `EVENT_NOT_FOUND`; `INVALID_REQUEST` for the body, then fo
+         +r seat ids the event does not have; `ON_WAITLIST`; `ACTIVE_HOLD
+         +_EXISTS`; then locks the selection's rows, applies the gap rule
+         + (`checkGaps`), opens the hold (`openHold`), then hands it to t
+         +he workers (`enqueueExpiry`).                                  
+       8  - `confirmHold(deps, { holdId, userId, idempotencyKey? })`: `PO
+          ST /holds/:holdId/confirm`. `endHold(…, 'CONFIRMED')` and the b
+          ooking, in one transaction (R5).
+       9  - `cancelHold(deps, { holdId, userId })`: `DELETE /holds/:holdI
+          d`. `endHold(…, 'CANCELLED')`, then `enqueueSettle('cancel')` a
+          fter the commit (R6).
+      10  - `Reply`: what create and confirm answer, `{ status, body }`, 
+          refusals included: a key's first response is replayed exactly, 
+          refusals too.
+  ⎿  Updated packages\holds\src\data.ts +19
+       1  import type { Db, HoldStatus } from '@app/database';
+       2  import { sql } from 'kysely';
+       3  
+       4 +/** The ids among `labels` that name no seat of the event. */  
+       5 +export async function selectUnknownSeatIds(                    
+       6 +  db: Db,                                                      
+       7 +  eventId: string,                                             
+       8 +  labels: readonly string[],                                   
+       9 +): Promise<string[]> {                                         
+      10 +  const known = new Set(                                       
+      11 +    (                                                          
+      12 +      await db                                                 
+      13 +        .selectFrom('seats')                                   
+      14 +        .where('event_id', '=', eventId)                       
+      15 +        .where('label', 'in', labels)                          
+      16 +        .select('label')                                       
+      17 +        .execute()                                             
+      18 +    ).map((r) => r.label),                                     
+      19 +  );                                                           
+      20 +  return labels.filter((label) => !known.has(label));          
+      21 +}                                                              
+      22 +                                                               
+      23  /** Whether the user has a WAITING waitlist entry for the event
+           (ASSUMPTIONS 2.4). */
+      24  export async function selectIsWaiting(db: Db, eventId: string, 
+          userId: string): Promise<boolean> {
+      25    const row = await db
+  ⎿  Updated packages\holds\src\index.ts +6 -3
+      18    selectHasLiveHold,
+      19    selectHoldStatus,
+      20    selectIsWaiting,
+      21 +  selectUnknownSeatIds,                                        
+      22  } from './data.ts';
+      23  import { respond, type Reply } from './respond.ts';
+      24  
+     ...
+      117        `body: ${parsed.error.issues.map((i) => [...i.path, i.me
+           ssage].join(': ')).join('; ')}`,
+      118      );
+      119    const { seatIds } = parsed.data;
+      120 +  // A request that is wrong in itself says so before anything
+          + about the user or the seats: every                           
+      121 +  // 400 comes before any 409 (docs/decisions/hold-check-order
+          +.md).                                                         
+      122 +  const unknown = await selectUnknownSeatIds(tx, eventId, seat
+          +Ids);                                                         
+      123 +  if (unknown.length > 0)                                     
+      124 +    throw new AppError('INVALID_REQUEST', {}, `unknown seat id
+          +s: ${unknown.join(', ')}`);                                   
+      125  
+      126    if (await selectIsWaiting(tx, eventId, userId)) throw new Ap
+           pError('ON_WAITLIST');
+      127    if (await selectHasLiveHold(tx, eventId, userId)) throw new 
+           AppError('ACTIVE_HOLD_EXISTS');
+     ...
+      130    // that are each fine alone cannot leave an isolated seat to
+           gether.
+      131    const rows = await lockSeats(tx, eventId, { rowsOf: seatIds 
+           });
+      132    const selected = rows.filter((s) => seatIds.includes(s.seatI
+           d));
+      127 -  const unknown = seatIds.filter((id) => !selected.some((s) =>
+          - s.seatId === id));                                           
+      128 -  if (unknown.length > 0)                                     
+      129 -    throw new AppError('INVALID_REQUEST', {}, `unknown seat id
+          -s: ${unknown.join(', ')}`);                                   
+      133  
+      134    // A seat that is not free is SEAT_UNAVAILABLE, from openHol
+           d (R3); the gap rule reads free seats.
+      135    if (selected.every((s) => s.free)) {
+  ⎿  Updated tests\integration\holds-api.test.ts +11
+      114        expect(await db.selectFrom('holds').select('id').execute
+           ()).toEqual([]);
+      115      });
+      116  
+      117 +    it('answers every 400 before any 409: a wrong request says
+          + so first', async () => {                                     
+      118 +      await held('alice', ['A-1-1']);                         
+      119 +      await seedHold(db, { eventId, userId: 'bob', seatIds: ['
+          +A-2-1'] });                                                   
+      120 +      const refused = await hold('alice', { seatIds: ['A-2-1',
+          + 'F-1-1'] });                                                 
+      121 +      expect(refusal(refused, 400, 'INVALID_REQUEST').message)
+          +.toContain('F-1-1');                                          
+      122 +                                                              
+      123 +      await seedWaitingEntry(db, { eventId, userId: 'carol', s
+          +ection: 'E' });                                               
+      124 +      refusal(await hold('carol', { seatIds: ['A-11-1'] }), 40
+          +0, 'INVALID_REQUEST');                                        
+      125 +      refusal(await hold('carol', { seatIds: ['A-1-1', 'A-1-1'
+          +] }), 400, 'INVALID_REQUEST');                                
+      126 +    });                                                       
+      127 +                                                              
+      128      it('answers 404 EVENT_NOT_FOUND for an unknown event', asy
+           nc () => {
+      129        for (const id of ['nope', '00000000-0000-4000-8000-00000
+           0000000'])
+      130          refusal(
+  ⎿  (timeout 5m)
+
+● The verbose reporter shows it. Reviewers run pnpm test, so I'll make verbose
+  the default: every test name plus the T2 tally.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● pnpm check passes. Committing the tests in steps.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Rechecking the lock order in settleHold turned up a possible deadlock between
+  settlements in two sections, so I'm fixing it by locking all the affected hold
+  rows together in id order. · summary
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Still green. I'll add a test for exactly that crossing case: two settlements
+  at once, each hold's owner waiting in the other's section.
+
+● Update(~\Desktop\projects\esb-03b\tests\integration\offers.test.ts)
+  ⎿  Added 27 lines
+      220      expect(await claimsOf(db, eventId, ['C-1-1'])).toEqual({ '
+           C-1-1': old });
+      221    });
+      222  
+      223 +  it("settles at once two holds whose owners wait in each othe
+          +r's section", async () => {                                   
+      224 +    // Each settlement expires the other's hold too: both lock
+          + the two holds in id order.                                   
+      225 +    for (let run = 0; run < 10; run++) {                      
+      226 +      await resetBookingState(db);                            
+      227 +      await bookSectionExcept(db, eventId, 'A', ['A-3-3']);   
+      228 +      await bookSectionExcept(db, eventId, 'B', ['B-3-3']);   
+      229 +      const inA = await seedHold(db, {                        
+      230 +        eventId,                                              
+      231 +        userId: 'ann',                                        
+      232 +        seatIds: ['A-3-3'],                                   
+      233 +        expiresInSeconds: -1,                                 
+      234 +      });                                                     
+      235 +      const inB = await seedHold(db, {                        
+      236 +        eventId,                                              
+      237 +        userId: 'bob',                                        
+      238 +        seatIds: ['B-3-3'],                                   
+      239 +        expiresInSeconds: -1,                                 
+      240 +      });                                                     
+      241 +      await seedWaitingEntry(db, { eventId, userId: 'ann', sec
+          +tion: 'B', count: 1 });                                       
+      242 +      await seedWaitingEntry(db, { eventId, userId: 'bob', sec
+          +tion: 'A', count: 1 });                                       
+      243 +                                                              
+      244 +      const [a, b] = await Promise.all([settleHold(db, inA), s
+          +ettleHold(db, inB)]);                                         
+      245 +      expect(a).toMatchObject({ offers: [{ userId: 'bob', seat
+          +Ids: ['A-3-3'] }] });                                         
+      246 +      expect(b).toMatchObject({ offers: [{ userId: 'ann', seat
+          +Ids: ['B-3-3'] }] });                                         
+      247 +    }                                                         
+      248 +  });                                                         
+      249 +                                                              
+      250    it('leaves a confirmed hold alone, and a live hold until its
+            expiry', async () => {
+      251      const booked = await seedHold(db, {
+      252        eventId,
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Confirmed: with the old code the new test fails with PostgreSQL's deadlock 
+  detected, and with the fix it passes 10 out of 10. Committing.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the decision record and the READMEs.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-03b\docs\decisions\settling-a-hold.md)
+  ⎿  Wrote 38 lines to
+     ~\Desktop\projects\esb-03b\docs\decisions\settling-a-hold.md
+      1 # Settling a hold: the workers (task 03b)
+      2 
+      3 What a `settle-hold` job does, built on the hand-off contract (`s
+        ettlement-hand-off.md`): `settleHold(db, holdId)` in `@app/releas
+        e`. The worker app (`apps/worker/src/settle/`) only parses the jo
+        b and calls it.
+      4 
+      5 ## One transaction, in the lock order
+      6 
+      7 0. **Unlocked check.** `CONFIRMED` (final) or no such hold: nothi
+     … +32 lines (~5 KB) (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● 03a (holds API) and 03c (waitlist, /me) have both landed on main. Rebasing
+  onto it, then switching T2 to the real confirm endpoint.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Both lines stay. The lockfile follows the rule: take the incoming one and
+  reinstall.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Rebased cleanly. Now what 03a and 03c brought that touches my work: the
+  confirm operation, how the API hands holds to the workers, and whether their
+  tests read holds my sweep would settle.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The API now queues expiry and cancel jobs and already returns HOLD_EXPIRED for
+  expired holds. I'm rebuilding the stack on the merged main, then pointing T2
+  at the real endpoints. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now T2 through the real endpoints: the hold is created and confirmed through
+  nginx (both API instances), and the expiry runs as both workers' job.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Typecheck is clean. While the stack rebuilds, pnpm check on the rebased
+  branch:
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Still starting; I'll wait for the rebuild to finish before running the suite.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Background command "Rebuild the stack from the rebased branch" completed (exit
+  code 0)
+
+● Every R5 assertion passed in all 50 runs; only my extra check failed, because
+  sequential requests alternate under round robin and landed every create on
+  api-1 and every confirm on api-2. I'm going to recount the creates and
+  confirms together, which is what that check is meant to measure. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● T2 passes on the real endpoint. Committing it, then running the full suite
+  three times in a row: 03a's and 03c's tests now run beside live workers, and I
+  want to be sure nothing is flaky.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The suite passes three times running at 136/136, but I still need to check
+  whether the 03a and 03c tests read a hold the sweep could settle mid-run. 
+  · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● waitlist.test.ts could flake if my sweep settles its 5-second-old hold
+  mid-test, so I'm giving it the same pause as the others. · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The load script is still a placeholder, which isn't this task's work. Final
+  round: fetch main again, then the checks and the full suite on what I'll
+  merge.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Main hasn't moved; everything passes. Merging into main without squashing,
+  then pushing.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● git merge won't take the message from stdin, so the merge hasn't happened; I'm
+  retrying with the message in a temp file. I'm leaving the untracked
+  docs/ai-sessions/ in the main checkout alone, since it isn't mine. · summary
+
+● Bash(MSG=$(mktemp) && cat > "$MSG" <<'EOF'
+      Merge task 03b: the workers…)
+  ⎿  *   344bbcd Merge task 03b: the workers
+     |\
+     | * e12d115 tests: pause the running workers in the waitlist tests
+     … +6 lines (ctrl+o to expand)
+  ⎿  Updated README.md +1
+  ⎿  Updated apps\worker\README.md +1
+  ⎿  Updated apps\worker\package.json +3
+  ⎿  Created apps\worker\src\settle\settle.module.ts +7
+  ⎿  Created apps\worker\src\settle\settle.worker.ts +99
+  ⎿  … +28 files changed
+     apps\worker\src\worker.module.ts
+     docs\ASSUMPTIONS.md
+     docs\decisions\settling-a-hold.md
+     +25 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● The workers are done, merged into main without squashing (344bbcd) and pushed.
+  pnpm check passes, and the full pnpm test passed 4 times in a row on my
+  isolated stack: 17 files, 136 tests.
+
+  What was built
+
+  - packages/booking: chooseOfferSeats, the seat choice for an offer as a pure
+    function with unit tests. It takes the first run of seats next to each other
+    in one row, otherwise any free seats, nearest rows and lowest numbers
+    first.
+  - packages/release (new): settleHold does all the work for one hold in one
+    transaction. runSettleJob also adds each new offer's own expiry job after
+    commit. sweepEndedHolds is the recovery path.
+  - apps/worker/src/settle/: on both processes, a BullMQ worker on settle-holds,
+    the 5-second sweep scheduler, and a sweep at start.
+  - ASSUMPTIONS 2.6: your answer, with the reason. One release can produce
+    several offers, in join order.
+  - docs/decisions/settling-a-hold.md: everything below, recorded.
+
+  How "exactly once" is guaranteed
+
+  BullMQ delivers a job at least once; the database makes the effect happen
+  once. Each settlement locks every seat of the hold's sections. It then expires
+  the hold, releases its seats and makes the offers, and every write is guarded
+  by a condition or a constraint. A second run, or the same job on the other
+  worker, waits on those locks, then finds the hold already ended with no seats
+  left, and changes nothing. The schema backs this up: one hold per seat, one
+  offer per waitlist entry, and a hold's status changes only once.
+
+  What a crash leaves, at each point:
+
+  ┌──────────────────────┬─────────────────────────┬────────────────────────┐
+  │     Crash point      │      What is left       │ What finishes the work │
+  ├──────────────────────┼─────────────────────────┼────────────────────────┤
+  │                      │ Nothing: PostgreSQL     │ BullMQ retries the job │
+  │ Before commit, at    │ rolls the transaction   │  (or reruns it if the  │
+  │ any step             │ back                    │ process died), else    │
+  │                      │                         │ the sweep              │
+  ├──────────────────────┼─────────────────────────┼────────────────────────┤
+  │ After commit, before │                         │ The job runs again and │
+  │  the job is          │ The finished work       │  changes nothing       │
+  │ acknowledged         │                         │                        │
+  ├──────────────────────┼─────────────────────────┼────────────────────────┤
+  │ After commit, before │ An offer with no expiry │ The sweep, 5 s after   │
+  │  an offer's expiry   │  job                    │ the offer expires      │
+  │ job is added         │                         │                        │
+  ├──────────────────────┼─────────────────────────┼────────────────────────┤
+  │                      │ Seats already free, or  │                        │
+  │ No worker running at │ held back for the       │ The first worker's     │
+  │  all                 │ queue, by the database  │ startup sweep          │
+  │                      │ clock                   │                        │
+  └──────────────────────┴─────────────────────────┴────────────────────────┘
+
+  How the confirm against expiry race is decided
+
+  On the hold's own row. Confirm succeeds only while the hold is active and
+  before its expiry; expiry succeeds only while it is active and at or after its
+  expiry, both by the database clock. The row lock makes one wait for the
+  other, and the second finds the hold no longer active.
+  - Confirm wins: releasing a confirmed hold frees nothing, and a trigger
+    refuses it anyway.
+  - Expiry wins: the seats are released in the same transaction, and the API
+    answers 409 HOLD_EXPIRED.
+
+  Test output
+
+  - T2: 50 runs through the real endpoints on both API instances, each racing a
+    confirm against both workers' expiry. Every run ended consistent, with both
+    outcomes each time (for example 16 booked, 34 expired and released).
+  - T3: a real worker process exits after each of the 6 writes of a settlement,
+    with its transaction still open. After each crash the database was
+    unchanged. Two workers restarting at once offered each seat once and each
+    entry once, checked by SQL.
+  - Offers (13 tests): adjacent run and fallback, an entry that doesn't fit
+    keeps its place, seats back on sale when nobody fits, several offers from
+    one release, an expired or cancelled offer passes its seats to the next
+    entry.
+  - The running workers (4 tests):
+    - a hold expires promptly through its own job, and the offer gets its own
+      expiry job;
+    - a cancel is settled at once;
+    - a hold whose job was lost is recovered by the sweep;
+    - a settlement that crashed mid-way is finished by the sweep.
+
+  Bugs found along the way
+
+  - A deadlock in my first version. Two settlements whose hold owners waited in
+    each other's section locked the two holds in opposite orders. A new test hit
+    PostgreSQL's deadlock detected on every run. Holds are now locked by id, as
+    the lock order says, and the same test passes.
+  - Tests that the live workers can break. The sweep settles any hold that ended
+    5 s ago or more. Four existing test files (including 03c's
+    waitlist.test.ts) read such holds, so they could fail at random. Those files
+    now pause the workers while they run.
+
+  Test hooks
+
+  - Running expiry directly: tests call settleHold, the same function the job
+    calls.
+  - Failing after a write: settleHold takes an optional afterWrite callback.
+    Only tests pass it; there is no environment variable, header or endpoint
+    that reaches it, so normal running cannot trigger it.
+  - Pausing the live workers: done through the queue's pause. If a test run is
+    killed, the next run resumes them first; until then, settling waits (seats
+    in sections with no queue are free by the clock anyway).
+
+  Things to know
+
+  - pnpm load still prints "No load scenario yet". The load script isn't part of
+    this task.
+  - New tests that read a hold which ended 5 s or more ago need to pause the
+    workers the same way.
+  - My slot-2 stack is still running; docker compose down -v in esb-03b stops
+    it.
+
+  Nothing is waiting on you.
+
+✻ Baked for 25m 35s · done 8:41 PM
+
+❯ Excellent work. One fix: a killed test run must never leave the workers       
+  paused. Make the pause expire on its own after a short time (for example a    
+  Redis key with a TTL that the tests keep refreshing while they run), so the   
+  workers resume by themselves even if nothing resumes them. Also make the load 
+  script resume the workers before it starts, as a second safety net. Add a     
+  test that proves a pause with no refresh ends by itself.                      
+                                                                                
+  Then stop your stack (docker compose down -v in esb-03b), merge to main       
+  without squashing, and push.                                                  
+
+● The fix: a pause becomes a lease, a Redis key with a TTL that the tests renew.
+  Each worker checks every second, and if the queue is paused with no live
+  lease, it resumes the queue itself. Let me bring the branch up to date and
+  read the load script first.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The lease belongs in @app/settlement next to the queue it controls, since both
+  the worker and the tests use it. A small additive change:
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● BullMQ 6 hides its raw client behind a backend abstraction, so the functions
+  will take the ioredis client explicitly (already a dependency of the package).
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the worker's watchdog:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the tests' helper: pause takes a lease and renews it every second until
+  resume or close.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The global setup already resumes through the helper, which now clears the
+  lease too. I'll fix its comment, then add the load script's safety net.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Next up is the proof test in workers.test.ts: an unrenewed pause should expire
+  on its own and let the queued cancel job run, plus a second test confirming a
+  renewed pause holds past its lease. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Rebuilding the stack so the workers have the watchdog, then running the new
+  tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both tests pass, and since nothing in the test resumes the queue, the worker's
+  watchdog must be the only thing doing it, so I'll check the logs for that.
+  Next I'll try the real case by killing a paused test run partway through. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+● That's the real case. The test run was killed while paused, nothing renewed
+  the lease, it ran out at 5 s, and a worker resumed the queue within the next
+  second. Now the docs.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Docs updated. Full checks and the full suite, plus the load script:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All green: 138 tests, checks clean, and the load script ran (it resumes
+  first). Committing in two steps, the mechanism and then the tests that use it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stopping my stack, then checking main before merging.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● My stack is gone; 03d's stack (slot 4) keeps running untouched. Main hasn't
+  moved, so I'm merging now.
+
+● Bash(git merge --ff-only -q origin/main && MSG=$(mktemp) && cat > "$MSG"
+      <<'EOF'
+      Merge task 03b follow-up: a pause of the workers ends by itself…)
+  ⎿  *   993e8e8 Merge task 03b follow-up: a pause of the workers ends by i
+     tself
+     |\
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated apps\worker\README.md +1 -1
+  ⎿  Updated apps\worker\src\settle\settle.worker.ts +15
+  ⎿  Updated docs\decisions\settling-a-hold.md +1 -1
+  ⎿  Updated packages\settlement\README.md +1
+  ⎿  Updated packages\settlement\src\index.ts +40
+  ⎿  … +5 files changed
+     tests\README.md
+     tests\integration\workers.test.ts
+     tests\load\run.ts
+     +2 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● A killed test run can no longer leave the workers paused: the pause now ends
+  by itself about 6 seconds after the run dies. This is merged into main without
+  squashing (993e8e8) and pushed. My stack is stopped with docker compose down 
+  -v; 03d's stack (slot 4) is still running, untouched.
+
+  How it works
+  - The pause has a lease: a test that pauses the workers also sets a Redis key
+    that expires after 5 s, and renews it every second while it runs. It deletes
+    the key when it resumes.
+  - The workers resume themselves: each worker checks every second. If the queue
+    is paused and the key is gone, it resumes the queue and logs a warning.
+  - Two more safety nets: the tests' global setup resumes the workers before and
+    after every run, and pnpm load now resumes them before it starts.
+  - One behaviour change: a pause made without the key (a bare BullMQ pause) is
+    undone within a second. All pausing should go through the new helper.
+
+  The lease functions live in @app/settlement next to the queue, because both
+  the worker and the tests use them; the change is additive only. The design
+  note and READMEs describe the lease.
+
+  Proof
+  - New test, nobody renews the pause: after 1 s the queue job added during the
+    pause still hasn't run. The workers then resume by themselves after the
+    lease runs out, and that job runs.
+  - New test, the pause is renewed: the workers stay paused well past 5 s and
+    run nothing until the test resumes them. The test files that pause rely on
+    this.
+  - A real killed run: I killed a paused T2 run in the middle and watched Redis.
+    The lease counted down from 4.7 s with no renewals, ran out at 5 s, and the
+    queue was running again by 6 s. The worker logged the queue was paused with
+    no lease: resumed.
+
+  Results: pnpm check passes, and pnpm test gives 17 files, 138 tests, all
+  passing (the two new tests included). T2 came out 16 booked and 34 expired and
+  released this run. pnpm load resumes the workers, then prints its placeholder
+  message, since the load scenario is still to be built.
+
+✻ Baked for 5m 8s · done 8:51 PM
