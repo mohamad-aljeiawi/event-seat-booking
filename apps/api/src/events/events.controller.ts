@@ -1,7 +1,8 @@
 import { Controller, Get, Inject, Param } from '@nestjs/common';
 import { AppError, type Event, type Seat } from '@app/contracts';
 import type { Db } from '@app/database';
-import { findEvent, listEvents, seatMap } from '@app/events';
+import { findEvent, listEvents } from '@app/events';
+import { seatMap } from '@app/seats';
 
 import { UserId } from '../http/user-id.ts';
 import { DB } from '../tokens.ts';
@@ -24,8 +25,7 @@ export class EventsController {
 
   @Get(':eventId/seats')
   async seats(@Param('eventId') eventId: string, @UserId() userId: string): Promise<Seat[]> {
-    const seats = await seatMap(this.db, eventId, userId);
-    if (seats === undefined) throw new AppError('EVENT_NOT_FOUND');
-    return seats;
+    if ((await findEvent(this.db, eventId)) === undefined) throw new AppError('EVENT_NOT_FOUND');
+    return seatMap(this.db, eventId, userId);
   }
 }

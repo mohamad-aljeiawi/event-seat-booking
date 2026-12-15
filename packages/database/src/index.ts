@@ -1,4 +1,10 @@
-export { DB_ENUMS, toApi, type HoldStatus, type WaitlistStatus } from './enums.ts';
+export {
+  DB_ENUMS,
+  toApi,
+  type HoldStatus,
+  type SeatAvailability,
+  type WaitlistStatus,
+} from './enums.ts';
 export { migrate } from './migrate.ts';
 export type {
   BookingSeatsView,
@@ -9,6 +15,7 @@ export type {
   HoldSeatsTable,
   HoldsTable,
   IdempotencyRecordsTable,
+  SeatStatesView,
   SeatsTable,
   SectionsTable,
   WaitlistEntriesTable,

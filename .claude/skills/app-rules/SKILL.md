@@ -31,16 +31,18 @@ paths:
 - A feature is a folder `src/<feature>/` with its controller and a Nest module, listed on its own line in `app.module.ts`.
 - Inject the database, Redis and the config with `@Inject(DB)`, `@Inject(REDIS)`, `@Inject(CONFIG)` from `src/tokens.ts`. Keep injected classes as value imports (`consistent-type-imports` is off in apps/api and apps/worker for this reason).
 - Each response carries `X-Instance-Id`, so a test can see which instance answered.
+- Seats are taken, and holds begin and end, only through `@app/seats` (via the feature's package). After a transaction that created or cancelled a hold commits, hand it to the workers with `enqueueExpiry` / `enqueueSettle` from `@app/settlement` (docs/decisions/settlement-hand-off.md).
 
 ## The worker
 
 - A job is a folder `src/<job>/` with its Nest module, listed on its own line in `worker.module.ts`. The handler calls a server package, which does the work in one database transaction, so a crash in the middle leaves nothing half done and a retry is safe (R10).
 - Two processes run at once: any job may be picked by either, and may run again after a crash. Make every job idempotent in the database (a conditional update, a row lock, a unique constraint), never by remembering in memory.
+- Ended holds arrive on `settle-holds` (`settle-hold { holdId }`), and the sweep (`SWEEP_JOB`, every `SWEEP_EVERY_MS`, and once at startup) adds a `recover-` job for each hold `holdsAwaitingSettlement` returns. The contract is `@app/settlement`; what a settle job does is in docs/decisions/settlement-hand-off.md.
 
 ## The page
 
 - Plain styling. Labels from `messages[locale]`; `dir={directionOf(locale)}` on the page; seat ids wrapped so they stay left to right in Arabic (`<bdi dir="ltr">`).
-- The browser calls the API at `http://localhost:8080` (CORS allows `http://localhost:3000`); the Next.js server reaches it at `API_INTERNAL_URL`.
+- The browser calls the API at `PUBLIC_API_URL` (`http://localhost:8080` by default; CORS allows the page's origin); the Next.js server reaches it at `API_INTERNAL_URL`. Both come from `src/setup.ts`, and follow the ports of an isolated stack.
 - Send the name as `X-User-Id: encodeUserId(name)` (from `@app/contracts`), never raw: a browser refuses non-Latin characters in a header.
 
 ## Checklist

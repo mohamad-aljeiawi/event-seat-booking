@@ -1,3 +1,6 @@
+# COMPOSE_PROJECT_NAME and the *_PORT variables (from the environment or .env, see
+# `pnpm stack:env`) give a worktree its own stack; with none set, the API is on 8080 and the page
+# on 3000.
 name: event-seat-booking
 
 # The API, the workers and the migrate runner share one image; the command picks the process.
@@ -5,7 +8,7 @@ x-server: &server
   build:
     context: .
     target: server
-  image: event-seat-booking-server:local
+  image: ${COMPOSE_PROJECT_NAME:-event-seat-booking}-server:local
   restart: unless-stopped
 
 x-server-env: &server-env
@@ -84,14 +87,14 @@ services:
     environment:
       <<: *server-env
       INSTANCE_ID: api-1
-      CORS_ORIGIN: http://localhost:3000
+      CORS_ORIGIN: http://localhost:${WEB_PORT:-3000}
 
   api-2:
     <<: *api
     environment:
       <<: *server-env
       INSTANCE_ID: api-2
-      CORS_ORIGIN: http://localhost:3000
+      CORS_ORIGIN: http://localhost:${WEB_PORT:-3000}
 
   worker-1:
     <<: *worker
@@ -110,7 +113,7 @@ services:
     volumes:
       - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
-      - '8080:8080'
+      - '${API_PORT:-8080}:8080'
     restart: unless-stopped
     depends_on:
       api-1:
@@ -122,11 +125,13 @@ services:
     build:
       context: .
       target: web
-    image: event-seat-booking-web:local
+    image: ${COMPOSE_PROJECT_NAME:-event-seat-booking}-web:local
     environment:
       API_INTERNAL_URL: http://nginx:8080
+      # The API as the viewer's browser reaches it.
+      PUBLIC_API_URL: http://localhost:${API_PORT:-8080}
     ports:
-      - '3000:3000'
+      - '${WEB_PORT:-3000}:3000'
     restart: unless-stopped
     depends_on:
       - nginx

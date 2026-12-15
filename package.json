@@ -7,15 +7,17 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm layers && pnpm enums",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm layers && pnpm enums && pnpm test:unit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel typecheck",
     "layers": "node tools/layers/src/main.ts",
     "enums": "node tools/db-enums/src/main.ts",
+    "test:unit": "pnpm -r --if-present test:unit",
     "test": "pnpm --filter @app/tests test",
-    "load": "pnpm --filter @app/tests load"
+    "load": "pnpm --filter @app/tests load",
+    "stack:env": "node tools/stack/src/main.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

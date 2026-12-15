@@ -27,10 +27,10 @@ With the services running, from the repository root:
 pnpm install
 pnpm test     # integration tests against the running services
 pnpm load     # the load script against the running services
-pnpm check    # fast checks: format, lint, types, layer boundaries, enum drift
+pnpm check    # fast checks: format, lint, types, layer boundaries, enum drift, unit tests
 ```
 
-The tests also reach PostgreSQL on localhost:55432 and Redis on localhost:56379, uncommon ports so they never meet a PostgreSQL or Redis already installed on your machine. If those are taken too, start compose with `POSTGRES_PORT=… REDIS_PORT=…` and run the tests with matching `DATABASE_URL` and `REDIS_URL`.
+The tests also reach PostgreSQL on localhost:55432 and Redis on localhost:56379, uncommon ports so they never meet a PostgreSQL or Redis already installed on your machine. If those are taken too, `pnpm stack:env 1` moves the whole stack (API 8180, page 3100, PostgreSQL 55532, Redis 56479) for compose, the tests and the load script at once; `pnpm stack:env off` goes back.
 
 To start again from an empty database: `docker compose down -v`.
 
@@ -42,13 +42,15 @@ packages/contracts   the API's request, response and error shapes, shared by the
 packages/i18n        every user-facing text, in English and Arabic
 packages/booking     the booking rules as pure functions, shared by the API and the workers
 packages/database    the schema: migrations (plain SQL), table and enum types, the seed
-packages/events      reads the events and each viewer's seat map
+packages/events      reads the events
+packages/seats       who has each seat now (the seat_states view), the seat map, and how a hold begins and ends
+packages/settlement  the hand-off from an ended hold to the workers: queue, job ids, recovery query
 apps/api             NestJS HTTP API
 apps/worker          NestJS background worker
 apps/web             Next.js page
 apps/migrate         applies migrations and seeds, then exits
 tests/               integration tests (tests/integration) and the load script (tests/load)
-tools/               the fast checks: layer boundaries (pnpm layers), enum drift (pnpm enums)
+tools/               the fast checks (pnpm layers, pnpm enums) and pnpm stack:env
 infra/nginx          the reverse proxy in front of the two API instances
 ```
 

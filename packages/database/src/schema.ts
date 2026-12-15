@@ -1,6 +1,6 @@
 import type { ColumnType, Generated, Kysely } from 'kysely';
 
-import type { HoldStatus, WaitlistStatus } from './enums.ts';
+import type { HoldStatus, SeatAvailability, WaitlistStatus } from './enums.ts';
 
 /** Written by the database (a default or a generated column), never by the application. */
 type ReadOnly<T> = ColumnType<T, never, never>;
@@ -72,6 +72,20 @@ export interface BookingSeatsView {
   seat_id: ReadOnly<number>;
 }
 
+/** Every seat with its availability by the database clock (migration `…_seat_states.sql`). */
+export interface SeatStatesView {
+  seat_id: ReadOnly<number>;
+  event_id: ReadOnly<string>;
+  section: ReadOnly<string>;
+  row_no: ReadOnly<number>;
+  seat_no: ReadOnly<number>;
+  label: ReadOnly<string>;
+  /** The hold in `hold_seats` for this seat, live or ended; null when none. */
+  hold_id: ReadOnly<string | null>;
+  holder_id: ReadOnly<string | null>;
+  availability: ReadOnly<SeatAvailability>;
+}
+
 export interface IdempotencyRecordsTable {
   user_id: string;
   key: string;
@@ -90,6 +104,7 @@ export interface Database {
   hold_seats: HoldSeatsTable;
   bookings: BookingsTable;
   booking_seats: BookingSeatsView;
+  seat_states: SeatStatesView;
   idempotency_records: IdempotencyRecordsTable;
 }
 
