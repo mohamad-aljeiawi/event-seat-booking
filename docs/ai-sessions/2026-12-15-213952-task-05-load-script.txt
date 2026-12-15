@@ -1,0 +1,670 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with low
+     effort
+
+❯ Task 05: Load script                                                          
+                                                                                
+  Context                                                                       
+                                                                                
+  Read CLAUDE.md, docs/TASK.md (section 7 above all), docs/ASSUMPTIONS.md, the  
+  decisions folder and the skills first. pnpm load is still a placeholder. The  
+  reviewers will run it on a clean machine against the services docker compose  
+  started, and we paste its output into the application form.                   
+                                                                                
+  Another agent works in parallel on live updates (Task 04). It does not touch  
+  the load script.                                                              
+                                                                                
+  Working in parallel                                                           
+                                                                                
+  - Work in your own git worktree, on branch task/05-load-script, created from  
+  the latest main. Run your own isolated stack as described in CLAUDE.md.       
+  - Touch only the load script and what it needs. When done: rebase on main,    
+  rerun the checks and tests, merge to main without squashing, and push.        
+                                                                                
+  What "done" looks like                                                        
+                                                                                
+  pnpm load runs the scenario from the brief against the running stack through  
+  nginx at port 8080, so requests spread over both API instances:               
+                                                                                
+  - 1,000 simulated users start within the same minute.                         
+  - Each one tries to hold 1 to 4 random free seats, and confirms if the hold   
+  succeeds.                                                                     
+  - At the end it prints:                                                       
+    - seats booked;                                                             
+    - double bookings found, checked in the database, not from the responses;   
+    - failed requests, by error code;                                           
+    - 95th percentile response time;                                            
+    - total run time.                                                           
+                                                                                
+  Also:                                                                         
+  - The script starts from a known state: an empty booking state on the seeded  
+  event, workers resumed, rate limits cleared. Say clearly in the output that   
+  it reset the data.                                                            
+  - Each user's id is unique, so the per-user rate limit does not distort the   
+  result.                                                                       
+  - The gap rule (ASSUMPTIONS 1.1) will refuse some random selections with      
+  SEAT_GAP. That is expected. The output must make it clear which failures are  
+  rules working as designed (SEAT_UNAVAILABLE, SEAT_GAP) and which would be     
+  real faults (anything 5xx, network errors).                                   
+  - The double-booking check must be a real query that would catch a seat in    
+  two bookings or two live claims, not a count that is zero by construction.    
+  Prove it by running the check against a database where you deliberately       
+  insert a double booking, in a test.                                           
+  - The output is readable on its own, and the script also writes the same      
+  summary to a file in the repo (for example docs/load-results.md), so it can   
+  be pasted into the form.                                                      
+  - A random seed can be passed to make a run repeatable. By default each run   
+  is random.                                                                    
+                                                                                
+  How to verify                                                                 
+                                                                                
+  Run it 3 times on a fresh stack and include the 3 outputs in the report. Run  
+  pnpm test afterwards to show the load run left nothing that breaks the tests. 
+                                                                                
+  Report back                                                                   
+                                                                                
+  - The 3 outputs.                                                              
+  - How double bookings are checked.                                            
+  - Anything unclear. Ask, don't guess.                                         
+
+  Read 1 file, ran 4 shell commands (ctrl+o to expand)
+
+● The isolated stack (slot 5) is up in a new worktree; now writing the load
+  script and the double-booking check.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-05\tests\support\double-bookings.ts)
+  ⎿  Wrote 31 lines to
+     ~\Desktop\projects\esb-05\tests\support\double-bookings.ts
+       1 import type { Db } from '@app/database';
+       2 import { sql } from 'kysely';
+       3 
+       4 export interface DoubleBooking {
+       5   seatId: string;
+       6   /** Live claims on the seat: confirmed holds, and active holds
+          the clock has not passed. */
+       7   claims: number;
+       8   /** How many of those claims are bookings. */
+       9   bookings: number;
+     … +22 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-05\tests\integration\double-bookings.test.ts)
+  ⎿  Wrote 91 lines to
+     ~\Desktop\projects\esb-05\tests\integration\double-bookings.test.ts
+       1 import { createDatabase } from '@app/core-db';
+       2 import type { Database, Db } from '@app/database';
+       3 import { sql } from 'kysely';
+       4 import { afterAll, beforeAll, beforeEach, describe, expect, it }
+          from 'vitest';
+       5 
+       6 import { findDoubleBookings } from '../support/double-bookings.t
+         s';
+       7 import { openDatabase } from '../support/db.ts';
+       8 import { env } from '../support/env.ts';
+     … +83 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Add seat_ids (not null) to the scratch insert.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the load script.
+
+● Write(~\Desktop\projects\esb-05\tests\load\run.ts)
+  ⎿  Couldn't write file
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-05\tests\load\run.ts)
+  ⎿  Added 235 lines, removed 15 lines
+        1 -import { healthResponseSchema } from '@app/contracts';        
+        1 +import { writeFileSync } from 'node:fs';                      
+        2 +import { fileURLToPath } from 'node:url';                     
+        3 +import { parseArgs } from 'node:util';                        
+        4  
+        3 -import { api } from '../support/api.ts';                      
+        5 +import { encodeUserId, errorBodySchema, HEADERS, seatListSchem
+          +a } from '@app/contracts';                                    
+        6 +import { sql } from 'kysely';                                 
+        7 +                                                              
+        8 +import { seededEventId } from '../support/api.ts';            
+        9 +import { openDatabase, resetBookingState } from '../support/db
+          +.ts';                                                         
+       10 +import { findDoubleBookings } from '../support/double-bookings
+          +.ts';                                                         
+       11 +import { env } from '../support/env.ts';                      
+       12 +import { clearRateLimits, openRedis } from '../support/redis.t
+          +s';                                                           
+       13  import { connectWorkers } from '../support/workers.ts';
+       14  
+        6 -// The load scenario (1,000 users, holds and confirms, the rep
+          -ort) comes with the feature tasks.                            
+        7 -// For now this checks that the API it will run against is up.
+       15 +// The brief's load scenario (section 7): 1,000 users start wi
+          +thin one minute; each holds 1 to 4                            
+       16 +// random free seats and confirms if the hold succeeds. Usage:
+          + pnpm load [--seed <n>]                                       
+       17  
+        9 -// The load runs with the workers on: end any pause a test run
+          - left behind, without waiting for                             
+       10 -// its lease to run out.                                      
+       18 +const USERS = 1000;                                           
+       19 +const START_WINDOW_MS = 60_000;                               
+       20 +const REQUEST_TIMEOUT_MS = 30_000;                            
+       21 +const RESULTS_FILE = fileURLToPath(new URL('../../docs/load-re
+          +sults.md', import.meta.url));                                 
+       22 +                                                              
+       23 +/** Refusals that are the booking rules working as designed un
+          +der contention. */                                            
+       24 +const EXPECTED = new Set(['SEAT_UNAVAILABLE', 'SEAT_GAP']);   
+       25 +                                                              
+       26 +const { values: args } = parseArgs({ options: { seed: { type: 
+          +'string' } } });                                              
+       27 +const seed = args.seed === undefined ? Math.floor(Math.random(
+          +) * 2 ** 32) : Number(args.seed);                             
+       28 +if (!Number.isInteger(seed) || seed < 0) throw new Error('--se
+          +ed must be a whole number ≥ 0');                              
+       29 +                                                              
+       30 +/** mulberry32: a small seeded generator, so a seed repeats ev
+          +ery random choice. */                                         
+       31 +function random(state: number): () => number {                
+       32 +  return () => {                                              
+       33 +    state = (state + 0x6d2b79f5) | 0;                         
+       34 +    let t = Math.imul(state ^ (state >>> 15), 1 | state);     
+       35 +    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;           
+       36 +    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;                
+       37 +  };                                                          
+       38 +}                                                             
+       39 +                                                              
+       40 +type Endpoint = 'GET seats' | 'POST hold' | 'POST confirm';   
+       41 +const ENDPOINTS: Endpoint[] = ['GET seats', 'POST hold', 'POST
+          + confirm'];                                                   
+       42 +                                                              
+       43 +interface Sample {                                            
+       44 +  endpoint: Endpoint;                                         
+       45 +  ms: number;                                                 
+       46 +  /** The error code, `HTTP <status>` for an error without one
+          +, `NETWORK_ERROR`, or null. */                                
+       47 +  code: string | null;                                        
+       48 +  instance: string | null;                                    
+       49 +}                                                             
+       50 +                                                              
+       51 +const samples: Sample[] = [];                                 
+       52 +let soldOut = 0;                                              
+       53 +                                                              
+       54 +async function request(                                       
+       55 +  endpoint: Endpoint,                                         
+       56 +  method: string,                                             
+       57 +  path: string,                                               
+       58 +  userId: string,                                             
+       59 +  body?: unknown,                                             
+       60 +): Promise<{ status: number; body: unknown }> {               
+       61 +  const started = performance.now();                          
+       62 +  try {                                                       
+       63 +    const response = await fetch(`${env.apiUrl}${path}`, {    
+       64 +      method,                                                 
+       65 +      headers: {                                              
+       66 +        [HEADERS.userId]: encodeUserId(userId),               
+       67 +        ...(body === undefined ? {} : { 'content-type': 'appli
+          +cation/json' }),                                              
+       68 +      },                                                      
+       69 +      ...(body === undefined ? {} : { body: JSON.stringify(bod
+          +y) }),                                                        
+       70 +      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),        
+       71 +    });                                                       
+       72 +    const text = await response.text();                       
+       73 +    let parsed: unknown;                                      
+       74 +    try {                                                     
+       75 +      parsed = text === '' ? undefined : JSON.parse(text);    
+       76 +    } catch {                                                 
+       77 +      parsed = undefined;                                     
+       78 +    }                                                         
+       79 +    const error = errorBodySchema.safeParse(parsed);          
+       80 +    samples.push({                                            
+       81 +      endpoint,                                               
+       82 +      ms: performance.now() - started,                        
+       83 +      code:                                                   
+       84 +        response.status < 400                                 
+       85 +          ? null                                              
+       86 +          : error.success                                     
+       87 +            ? error.data.error.code                           
+       88 +            : `HTTP ${response.status}`,                      
+       89 +      instance: response.headers.get(HEADERS.instance),       
+       90 +    });                                                       
+       91 +    return { status: response.status, body: parsed };         
+       92 +  } catch {                                                   
+       93 +    samples.push({                                            
+       94 +      endpoint,                                               
+       95 +      ms: performance.now() - started,                        
+       96 +      code: 'NETWORK_ERROR',                                  
+       97 +      instance: null,                                         
+       98 +    });                                                       
+       99 +    return { status: 0, body: undefined };                    
+      100 +  }                                                           
+      101 +}                                                             
+      102 +                                                              
+      103 +/** One simulated user; its random choices come from the seed 
+          +and its index alone. */                                       
+      104 +async function user(index: number, eventId: string, runTag: st
+          +ring): Promise<void> {                                        
+      105 +  const next = random(seed + Math.imul(index, 0x9e3779b9));   
+      106 +  const userId = `load-${runTag}-${index}`;                   
+      107 +  await new Promise((resolve) => setTimeout(resolve, next() * 
+          +START_WINDOW_MS));                                            
+      108 +                                                              
+      109 +  const seats = await request('GET seats', 'GET', `/events/${e
+          +ventId}/seats`, userId);                                      
+      110 +  if (seats.status !== 200) return;                           
+      111 +  const free = seatListSchema                                 
+      112 +    .parse(seats.body)                                        
+      113 +    .filter((s) => s.status === 'free')                       
+      114 +    .map((s) => s.seatId);                                    
+      115 +  const count = 1 + Math.floor(next() * 4);                   
+      116 +  if (free.length < count) {                                  
+      117 +    soldOut += 1;                                             
+      118 +    return;                                                   
+      119 +  }                                                           
+      120 +  const picked: string[] = [];                                
+      121 +  for (let i = 0; i < count; i += 1) picked.push(...free.splic
+          +e(Math.floor(next() * free.length), 1));                      
+      122 +                                                              
+      123 +  const hold = await request('POST hold', 'POST', `/events/${e
+          +ventId}/holds`, userId, {                                     
+      124 +    seatIds: picked,                                          
+      125 +  });                                                         
+      126 +  if (hold.status !== 201) return;                            
+      127 +  const { holdId } = hold.body as { holdId: string };         
+      128 +  await request('POST confirm', 'POST', `/holds/${holdId}/conf
+          +irm`, userId);                                                
+      129 +}                                                             
+      130 +                                                              
+      131 +function p95(values: number[]): number {                      
+      132 +  const sorted = [...values].sort((a, b) => a - b);           
+      133 +  return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? 0;    
+      134 +}                                                             
+      135 +                                                              
+      136 +const ms = (n: number) => `${Math.round(n)} ms`;              
+      137 +                                                              
+      138 +const kind = (code: string) =>                                
+      139 +  EXPECTED.has(code)                                          
+      140 +    ? 'expected: a booking rule working as designed'          
+      141 +    : code === 'NETWORK_ERROR' || /^HTTP 5/.test(code)        
+      142 +      ? 'FAULT'                                               
+      143 +      : 'unexpected: investigate';                            
+      144 +                                                              
+      145 +const db = openDatabase();                                    
+      146 +const redis = openRedis();                                    
+      147  const workers = connectWorkers();
+      148  try {
+      149 +  const eventId = await seededEventId();                      
+      150 +                                                              
+      151 +  // A known start: no holds, bookings, waitlist entries or id
+          +empotency records; no rate-limit                              
+      152 +  // windows; the workers running.                            
+      153 +  await resetBookingState(db);                                
+      154 +  await clearRateLimits(redis);                               
+      155    await workers.resume();
+      156 +                                                              
+      157 +  const runTag = seed.toString(36);                           
+      158 +  const startedAt = new Date();                               
+      159 +  const started = performance.now();                          
+      160 +  await Promise.all(Array.from({ length: USERS }, (_, i) => us
+          +er(i, eventId, runTag)));                                     
+      161 +  const totalMs = performance.now() - started;                
+      162 +                                                              
+      163 +  const { rows: booked } = await sql<{ seats: number; bookings
+          +: number; users: number }>`                                   
+      164 +    select count(*)::int as seats, count(distinct b.id)::int a
+          +s bookings,                                                   
+      165 +      count(distinct h.user_id)::int as users                 
+      166 +    from booking_seats bs                                     
+      167 +    join bookings b on b.id = bs.booking_id                   
+      168 +    join holds h on h.id = b.hold_id                          
+      169 +    where h.event_id = ${eventId}::uuid`.execute(db);         
+      170 +  const { rows: all } = await sql<{ n: number }>`             
+      171 +    select count(*)::int as n from seats where event_id = ${ev
+          +entId}::uuid`.execute(db);                                    
+      172 +  const doubles = await findDoubleBookings(db, eventId);      
+      173 +  const stats = booked[0] ?? { seats: 0, bookings: 0, users: 0
+          + };                                                           
+      174 +                                                              
+      175 +  const failures = new Map<string, number>();                 
+      176 +  for (const s of samples)                                    
+      177 +    if (s.code !== null) failures.set(s.code, (failures.get(s.
+          +code) ?? 0) + 1);                                             
+      178 +  const count = (k: string) =>                                
+      179 +    [...failures].filter(([code]) => kind(code) === k).reduce(
+          +(n, [, c]) => n + c, 0);                                      
+      180 +  const faults = count('FAULT');                              
+      181 +  const unexpected = count('unexpected: investigate');        
+      182 +                                                              
+      183 +  const instances = new Map<string, number>();                
+      184 +  for (const s of samples)                                    
+      185 +    if (s.instance !== null) instances.set(s.instance, (instan
+          +ces.get(s.instance) ?? 0) + 1);                               
+      186 +                                                              
+      187 +  const report = [                                            
+      188 +    '# Load results',                                         
+      189 +    '',                                                       
+      190 +    `Run on ${startedAt.toISOString()} against ${env.apiUrl} (
+          +nginx in front of both API instances).`,                      
+      191 +    '',                                                       
+      192 +    'The script **reset the data before the run**: it deleted 
+          +every hold, booking, waitlist entry',                         
+      193 +    'and idempotency record, cleared the rate limits and resum
+          +ed the workers. Every seat started free.',                    
+      194 +    '',                                                       
+      195 +    `- Seed: \`${seed}\` (repeat the random choices with \`pnp
+          +m load --seed ${seed}\`; the races between users still differ)
+          +`,                                                            
+      196 +    `- Users: ${USERS}, each with its own id, starting at rand
+          +om moments within ${START_WINDOW_MS / 1000} s`,               
+      197 +    `- Requests answered per API instance: ${[...instances].ma
+          +p(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`,            
+      198 +    '',                                                       
+      199 +    '## Result',                                              
+      200 +    '',                                                       
+      201 +    '| Measure | Value |',                                    
+      202 +    '| --- | --- |',                                          
+      203 +    `| Seats booked (database) | **${stats.seats}** of ${all[0
+          +]?.n ?? '?'} (${stats.bookings} bookings by ${stats.users} use
+          +rs) |`,                                                       
+      204 +    `| Double bookings found (database) | **${doubles.length}*
+          +* |`,                                                         
+      205 +    `| Failed requests | ${[...failures.values()].reduce((a, b
+          +) => a + b, 0)} of ${samples.length}: ${faults} real faults, $
+          +{unexpected} unexpected, the rest expected |`,                
+      206 +    `| 95th percentile response time | **${ms(p95(samples.map(
+          +(s) => s.ms)))}** over all ${samples.length} requests |`,     
+      207 +    `| Total run time | **${(totalMs / 1000).toFixed(1)} s** |
+          +`,                                                            
+      208 +    `| Users who found too few free seats to try | ${soldOut} 
+          +|`,                                                           
+      209 +    '',                                                       
+      210 +    'Double bookings are counted by SQL on the rows, not from 
+          +the responses: every seat with more',                         
+      211 +    'than one live claim (a confirmed hold, or an active hold 
+          +before its expiry).',                                         
+      212 +    ...doubles.map((d) => `- ${d.seatId}: ${d.claims} claims, 
+          +${d.bookings} of them bookings`),                             
+      213 +    '',                                                       
+      214 +    '## Failed requests, by error code',                      
+      215 +    '',                                                       
+      216 +    '| Code | Requests | Meaning |',                          
+      217 +    '| --- | ---: | --- |',                                   
+      218 +    ...[...failures]                                          
+      219 +      .sort((a, b) => b[1] - a[1])                            
+      220 +      .map(([code, n]) => `| ${code} | ${n} | ${kind(code)} |`
+          +),                                                            
+      221 +    ...(failures.size === 0 ? ['| none | 0 | |'] : []),       
+      222 +    '',                                                       
+      223 +    'SEAT_UNAVAILABLE: another user took a seat first (R1, R3)
+          +. SEAT_GAP: the selection would leave',                       
+      224 +    'a single seat alone (ASSUMPTIONS 1.1), which random picks
+          + often do. A FAULT is any 5xx or',                            
+      225 +    'network error; anything else would be a bug in the script
+          + or the API.',                                                
+      226 +    '',                                                       
+      227 +    '## Response times',                                      
+      228 +    '',                                                       
+      229 +    '| Endpoint | Requests | p95 |',                          
+      230 +    '| --- | ---: | ---: |',                                  
+      231 +    ...ENDPOINTS.map((e) => {                                 
+      232 +      const of = samples.filter((s) => s.endpoint === e).map((
+          +s) => s.ms);                                                  
+      233 +      return `| ${e} | ${of.length} | ${ms(p95(of))} |`;      
+      234 +    }),                                                       
+      235 +    '',                                                       
+      236 +  ].join('\n');                                               
+      237 +  console.log(report);                                        
+      238 +  writeFileSync(RESULTS_FILE, report);                        
+      239 +  console.log('(also written to docs/load-results.md)');      
+      240 +                                                              
+      241 +  if (doubles.length > 0 || faults > 0 || unexpected > 0) proc
+          +ess.exitCode = 1;                                             
+      242  } finally {
+      243    await workers.close();
+      244 +  await Promise.all([db.destroy(), redis.quit()]);            
+      245  }
+       17 -                                                              
+       18 -const { status, body } = await api('GET', '/health', { userId:
+          - 'load' });                                                   
+       19 -const health = healthResponseSchema.safeParse(body);          
+       20 -if (status !== 200 || !health.success) {                      
+       21 -  console.error(`load: the API is not healthy (HTTP ${status})
+          -. Is docker compose up running?`);                            
+       22 -  process.exitCode = 1;                                       
+       23 -} else {                                                      
+       24 -  console.log(`load: API healthy (${health.data.instance}). No
+          - load scenario yet.`);                                        
+       25 -}                                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Works. Now pnpm check, then a fresh stack for the 3 runs.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Three clean runs. Now pnpm test, then commit and merge.
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● The generated results file isn't Prettier-aligned; it's script output, so I'll
+  exclude it from Prettier rather than reformat it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● main hasn't moved, so the checks and tests above still hold. Merging and
+  pushing.
+
+● Bash(git merge -q --no-ff task/05-load-script -m "Merge task 05: the load
+      script…)
+  ⎿  ef66486 Merge task 05: the load script
+     done
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated .prettierignore +1
+  ⎿  Created docs\load-results.md +43
+  ⎿  Created tests\integration\double-bookings.test.ts +93
+  ⎿  Updated tests\load\run.ts +236 -15
+  ⎿  Created tests\support\double-bookings.ts +31
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 3m)
+
+● pnpm load now runs the brief's scenario through nginx and finished with no
+  faults and no double bookings in all 3 runs on a fresh stack. Afterwards pnpm 
+  test passed (18 files, 141 tests) and pnpm check passed. It's merged to main
+  with --no-ff (ef66486) and pushed, and I stopped my isolated stack.
+
+  The 3 runs (fresh docker compose down -v / up --build, no seed)
+
+  ┌────────────────────────────┬────────────────┬─────────────┬────────────┐
+  │                            │     Run 1      │    Run 2    │   Run 3    │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Seed                       │ 1943035703     │ 1982729279  │ 834857642  │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Seats booked (from the     │ 500/500 (238   │ 500/500     │ 500/500    │
+  │ database)                  │ bookings)      │ (219)       │ (216)      │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Double bookings (from the  │ 0              │ 0           │ 0          │
+  │ database)                  │                │             │            │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Failed requests            │ 134 of 1610    │ 211 of 1649 │ 148 of     │
+  │                            │                │             │ 1580       │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ SEAT_GAP /                 │ 129 / 5        │ 205 / 6     │ 145 / 3    │
+  │ SEAT_UNAVAILABLE           │                │             │            │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Real faults (5xx or        │ 0              │ 0           │ 0          │
+  │ network)                   │                │             │            │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ p95, all requests          │ 11 ms          │ 40 ms       │ 11 ms      │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ p95 for hold / confirm     │ 12 / 7 ms      │ 124 / 92 ms │ 12 / 8 ms  │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Total run time             │ 60.0 s         │ 59.9 s      │ 60.0 s     │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Users who found too few    │ 628            │ 570         │ 636        │
+  │ free seats to try          │                │             │            │
+  ├────────────────────────────┼────────────────┼─────────────┼────────────┤
+  │ Requests per API instance  │ 805 / 805      │ 824 / 825   │ 790 / 790  │
+  └────────────────────────────┴────────────────┴─────────────┴────────────┘
+
+  The printed output is a markdown report: a reset notice, the seed, the
+  requests per instance, the results table, failures by code with what each
+  means, and p95 per endpoint. The same text goes to docs/load-results.md, which
+  currently holds run 3.
+
+  How double bookings are checked
+
+  The check is one SQL query in tests/support/double-bookings.ts. It joins
+  hold_seats, holds and seats for the event and keeps only live claims:
+  confirmed holds, and active holds whose expires_at is after now(). It groups
+  by seat and reports every seat with more than one claim, plus how many of
+  those claims are bookings. So it catches a seat in two bookings, in a booking
+  and a live hold, or in two live holds.
+
+  Because hold_seats has the seat as its primary key, the real schema can never
+  contain a double booking. The new test
+  tests/integration/double-bookings.test.ts therefore copies the four tables
+  without their keys (create table … (like …)) into a scratch schema and inserts
+  double bookings there. The same query then finds:
+  - a seat in two bookings;
+  - a seat in a booking and a live hold;
+  - a seat in two live holds.
+
+  It ignores claims that have ended (an expired or cancelled hold).
+
+  Other behaviour
+
+  - Known start state: before each run the script clears all holds, bookings,
+    waitlist entries, idempotency records and rate limits, and resumes the
+    workers. The output says it did.
+  - Seed: pnpm load --seed <n> repeats every random choice. Which user wins a
+    race can still differ between runs, and the output says so.
+  - Exit code: the script exits with code 1 if it finds a double booking, a
+    fault, or any error code other than SEAT_GAP or SEAT_UNAVAILABLE.
+
+  One change outside the load script: I added docs/load-results.md to
+  .prettierignore. The script writes that file, and Prettier's table alignment
+  would otherwise fail pnpm check after every run.
+
+  Unclear, so I'm asking
+
+  How tightly should the users' starts be bunched? Each user starts at a random
+  moment in a 60-second window, which is my reading of "1,000 users start within
+  the same minute". That gives little contention: only 3 to 6 SEAT_UNAVAILABLE
+  per run. All 500 seats are taken partway through, so about 600 users find
+  fewer free seats than they want and never send a hold. If you want a harsher
+  test, the window could be shorter, for example 5 seconds, or all 1,000 users
+  could start at once; that would show more SEAT_UNAVAILABLE and higher p95.
+  Which do you want?
+
+✻ Cogitated for 9m 47s · done 9:30 PM
+
+❯ Good work. Two changes:                                                       
+                                                                                
+  1. Make it a sales-opening burst by default: all 1,000 users start within the 
+  first 5 seconds of the run, which is still "within the same minute" and       
+  matches the brief's situation (many people trying to get the same seats at    
+  the same moment). Keep a --window <seconds> option to spread them out, and    
+  print the window used.                                                        
+  2. A user who sees fewer free seats than they wanted still tries: they pick   
+  randomly from the free seats they saw, up to the count they wanted. Only a    
+  user who sees no free seat at all skips the hold, and the report counts them  
+  as "found the event sold out".                                                
+                                                                                
+  Record both in the decisions folder and in ASSUMPTIONS.md, with the reason.   
+  Run 3 times on a fresh stack, update docs/load-results.md with the last run,  
+  rerun pnpm test, merge to main without squashing, push, and report the 3      
+  outputs.                                                                      
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Unescaped backticks in a template string; fixing and rerunning on a fresh
+  stack.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● main hasn't moved; merging and pushing.
+
+● Bash(git merge -q --no-ff task/05-load-script -m "Merge task 05 follow-up: the
+      load scenario as a sales-opening burst…)
+  ⎿  45311c3 Merge task 05 follow-up: the load scenario as a sales-opening
+     burst
+     done
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated docs\ASSUMPTIONS.md +20
+  ⎿  Created docs\decisions\load-scenario.md +8
+  ⎿  Updated docs\load-results.md +13 -13
+  ⎿  Updated tests\load\run.ts +15 -8
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 3m)
+● Both changes are in, merged to main with --no-ff (45311c3) and pushed. All 3
+  burst runs on a fresh stack ended with no faults and no double bookings. pnpm 
+  test passed afterwards (18 files, 141 tests) and pnpm check passes.
+
+  What changed
+
+  - Burst by default: all 1,000 users start at random moments within the first 5
+    seconds. --window <seconds> (0 to 60) spreads them out, and the output
+    prints the window used.
+  - Taking what is left: a user who sees fewer free seats than they wanted picks
+    randomly from the free seats they saw, up to the count they wanted. Only a
+    user who sees no free seat at all skips the hold. The report counts them as
+    "found the event sold out (no free seat, no hold sent)".
+  - Recorded: ASSUMPTIONS 6.1 and 6.2 and docs/decisions/load-scenario.md, each
+    with the reason, marked as your decision of 2026-12-15.
+
+  The 3 runs (fresh down -v / up --build, window 5 s, no seed)
+
+  ┌──────────────────────────┬─────────────────┬─────────────┬─────────────┐
+  │                          │      Run 1      │    Run 2    │    Run 3    │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Seed                     │ 3794781915      │ 3493678812  │ 193709120   │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Seats booked (from the   │ 500/500 (229    │ 500/500     │ 500/500     │
+  │ database)                │ bookings)       │ (237)       │ (216)       │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Double bookings (from    │ 0               │ 0           │ 0           │
+  │ the database)            │                 │             │             │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Failed requests          │ 213 of 1671     │ 228 of 1702 │ 133 of 1565 │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ SEAT_GAP /               │ 190 / 23        │ 199 / 29    │ 104 / 29    │
+  │ SEAT_UNAVAILABLE         │                 │             │             │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Real faults (5xx or      │ 0               │ 0           │ 0           │
+  │ network)                 │                 │             │             │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ p95, all requests        │ 17 ms           │ 12 ms       │ 14 ms       │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ p95 for seats / hold /   │ 10 / 41 / 16 ms │ 7 / 15 / 10 │ 11 / 21 /   │
+  │ confirm                  │                 │  ms         │ 12 ms       │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Total run time           │ 5.0 s           │ 5.0 s       │ 5.0 s       │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Found the event sold out │ 558             │ 535         │ 651         │
+  ├──────────────────────────┼─────────────────┼─────────────┼─────────────┤
+  │ Requests per API         │ 836 / 835       │ 851 / 851   │ 782 / 783   │
+  │ instance                 │                 │             │             │
+  └──────────────────────────┴─────────────────┴─────────────┴─────────────┘
+
+  docs/load-results.md now holds run 3.
+
+  There is much more contention than with the 60-second spread: 23 to 29
+  SEAT_UNAVAILABLE per run instead of 3 to 6. The total run time is almost
+  exactly the 5-second window, because the last users start near its end and
+  each user's requests take only milliseconds.
+
+✻ Churned for 3m 52s · done 9:37 PM

@@ -1,0 +1,2163 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with high
+     effort
+
+❯ # Task 06: UI polish                                                          
+                                                                                
+  ## Context                                                                    
+                                                                                
+  Read CLAUDE.md, docs/TASK.md (section 5), docs/ASSUMPTIONS.md, the decisions  
+  folder and the skills first. The page works and every flow is covered by pnpm 
+  screenshots, but it is close to unstyled. The reviewers say they do not       
+  grade visual design, but the page is the first thing they see, and the brief  
+  requires a different look for free, held, booked and mine. The goal is a      
+  clean, familiar, easy page, not a fancy one.                                  
+                                                                                
+  Two other agents work in parallel: live updates (Task 04, which changes       
+  apps/web live.ts) and the load script (Task 05).                              
+                                                                                
+  ## Working in parallel                                                        
+                                                                                
+  - Work in your own git worktree, on branch task/06-ui-polish, created from    
+  the latest main. Run your own isolated stack as described in CLAUDE.md.       
+  - Change presentation only: layout, styling and components. Do not change     
+  behaviour, API calls, the contracts, or live.ts. Every user-facing text stays 
+  in the translations package, in English and Arabic.                           
+  - Merge only after Task 04 is on main: rebase, rerun everything, then merge   
+  to main without squashing, and push.                                          
+                                                                                
+  ## Design direction                                                           
+                                                                                
+  Follow the seat-picker pattern people already know from cinema and ticketing  
+  apps, so nobody needs to learn the page:                                      
+                                                                                
+  - Header: event name, the start time line from the brief, the user's name     
+  (with a way to change it), and the language switch.                           
+  - Name entry: a small centered card before anything else.                     
+  - Seat map:                                                                   
+    - a "Stage" bar at the top;                                                 
+    - the five sections below it, each with its letter, row numbers, and a      
+  clear gap between sections;                                                   
+    - all five sections visible on a desktop screen without horizontal          
+  scrolling. On a phone the map may scroll, but stays usable.                   
+  - Legend under the stage: free, selected, held, booked, mine.                 
+  - Seats: small rounded squares, and each state differs by shape or mark, not  
+  by colour alone:                                                              
+    - free: outlined;                                                           
+    - selected: filled with the accent colour;                                  
+    - mine: accent with a check mark;                                           
+    - held by others: grey with diagonal stripes;                               
+    - booked: solid dark grey with an x.                                        
+  - A sticky bottom action bar, the heart of the page:                          
+    - while selecting: the selected seat ids, "N of 6", Clear, and the primary  
+  Hold button;                                                                  
+    - while holding: a large countdown with Confirm and Cancel. It turns to a   
+  warning colour in the last minute.                                            
+  - Waitlist offer: a prominent banner at the top with its own countdown,       
+  Confirm and Cancel.                                                           
+  - Section full: a "Join waitlist" action on that section's header.            
+  - "My tickets": a side panel (a drawer on phones) with bookings and waitlist  
+  entries with their positions.                                                 
+  - Errors: shown next to the action that caused them, with their action        
+  buttons (gap alternatives, nearby seats, join waitlist, the rate-limit        
+  countdown). No browser alert dialogs.                                         
+  - Loading and empty states for every part.                                    
+  - A small connection indicator for the live updates.                          
+                                                                                
+  Visual rules:                                                                 
+  - Neutral palette with one accent colour, enough contrast to pass WCAG AA,    
+  and a consistent spacing scale.                                               
+  - No external fonts, images or icons fetched at runtime.                      
+                                                                                
+  Arabic:                                                                       
+  - The whole layout mirrors right to left. Use logical properties (start and   
+  end), never hard-coded left and right.                                        
+  - Seat ids such as B-4-7 and the seat grid itself stay left to right in both  
+  languages, so seat 1 is on the same side for everyone.                        
+                                                                                
+  Accessibility:                                                                
+  - Every seat is a button with an accessible name that includes its id and its 
+  state, in the chosen language.                                                
+  - The map can be used with the keyboard, with a visible focus.                
+                                                                                
+  ## Tech                                                                       
+                                                                                
+  Use Tailwind CSS and shadcn/ui components, installed the official way. Only   
+  add the components you use. If either has an official agent skill from its    
+  maintainers, you may install it; do not install community skills.             
+                                                                                
+  ## How to verify                                                              
+                                                                                
+  - pnpm check, pnpm test and pnpm screenshots all pass. Update the screenshot  
+  scenes wherever their selectors depend on markup you changed, and keep every  
+  scene's checks as strict as they are now.                                     
+  - Replace the 30 screenshots with the new ones, in English and Arabic.        
+  - Look at every screenshot yourself before merging, and list anything that    
+  looks wrong.                                                                  
+                                                                                
+  ## Report back                                                                
+                                                                                
+  - The before and after for a few key screens (paths to the screenshots).      
+  - The components added.                                                       
+  - Anything unclear. Ask, don't guess.                                         
+
+● I'll start by reading the project rules, brief, and the current web app.
+
+  Searched for 1 pattern, read 1 file, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● Now the web app source.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the screenshots script, i18n messages, and the root package config.
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Let me look at a few of the current screenshots to see the "before".
+
+  Read 2 files (ctrl+o to expand)
+
+● Let me check the tooling constraints (tsconfig, layers, eslint, Docker) and
+  whether Task 04 has a branch yet.
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● I have the full picture. Setting up the worktree and an isolated stack.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Starting the stack in the background while I install Tailwind and shadcn/ui.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● web-fetch(Read shadcn and Tailwind install docs)
+  ⎿  Received 148 bytes
+
+● Background command "Build and start this worktree's stack" completed (exit
+  code 0)
+
+› Message from web-fetch
+  Answers from the pages read (all fetched 2026-12-15; the fetch tool flattened
+  whitespace in code blocks, so multi-line file contents below are reconstructed
+  from the text).
+
+  1. shadcn/ui on an existing Next.js app
+  URL: https://ui.shadcn.com/docs/installation/next
+  - Commands: `pnpm dlx shadcn@latest init`, then `pnpm dlx shadcn@latest add
+  button`. The page also shows npm, yarn and bun variants.
+  - Tailwind: the page says for older or custom apps, "make sure Tailwind CSS is
+  installed first", linking the Next.js install guide. It does not say init
+  installs Tailwind. The docs also say `create-next-app` defaults already
+  include Tailwind, the App Router and the `@/*` alias, and that you can skip
+  that step.
+  - tsconfig: the page shows `"paths": { "@/*": ["./*"] }` under
+  `compilerOptions`. With `--src-dir`, point it at `./src/*`.
+  - Files: the page does not list what init creates or modifies. It does not
+  mention globals.css or lib/utils. Per
+  https://ui.shadcn.com/docs/components-json, init creates `components.json`.
+  - Other notes: `pnpm dlx shadcn@latest init -t next` (CLI path, with
+  `--monorepo` for monorepos) and `pnpm create next-app@latest --src-dir`.
+
+  2. Tailwind CSS v4 in Next.js
+  URL: https://tailwindcss.com/docs/installation/framework-guides/nextjs (page
+  shows v4.3)
+  - Install: `npm install tailwindcss @tailwindcss/postcss postcss`
+  - `postcss.config.mjs` at the project root:
+    const config = { plugins: { "@tailwindcss/postcss": {}, }, };
+    export default config;
+  - `./app/globals.css` contains: `@import "tailwindcss";`
+
+  3. Monorepo / pnpm workspace / -c / paths
+  URLs: https://ui.shadcn.com/docs/monorepo,
+  https://ui.shadcn.com/docs/components-json, and the Next.js page.
+  - Monorepo docs cover new projects only: `pnpm dlx shadcn@latest init
+  --monorepo` creates `web` and `ui` workspaces with Turborepo. For existing
+  apps, run `add` inside the app: `cd apps/web` then `pnpm dlx shadcn@latest add
+  [COMPONENT]`.
+  - `-c` flag: the Next.js page shows `pnpm dlx shadcn@latest add card -c
+  apps/web` from the repo root. The monorepo page does not mention `-c`.
+  - Monorepo requirements: each workspace needs its own `components.json`. Its
+  aliases must be defined. Use the same `style`, `iconLibrary` and `baseColor`
+  in every workspace. For Tailwind v4, leave `tailwind.config` empty. Example
+  `apps/web/components.json` uses `"css":
+  "../../packages/ui/src/styles/globals.css"` and `"utils":
+  "@workspace/ui/lib/utils"`. The app imports `@workspace/ui/components/button`.
+  Shared packages must export the paths other workspaces import, for example
+  `"./components/*": "./src/components/*.tsx"`.
+  - Aliases and tsconfig: aliases can be backed by `compilerOptions.paths` in
+  tsconfig or jsconfig, or by `package.json#imports` with
+  `resolvePackageJsonImports` and `moduleResolution: "bundler"`. The docs
+  example is `"baseUrl": "."` with `"paths": { "@/*": ["./src/*"] }`. If you use
+  `paths`, include the `src` directory where applicable. The `components.json`
+  aliases are still required.
+
+  4. Official agent skills
+  - shadcn/ui: yes. https://ui.shadcn.com/docs/skills says skills "give AI
+  assistants like Claude Code project-aware context about shadcn/ui". Install
+  command: `pnpm dlx skills add shadcn/ui` (the page also shows npm, yarn and
+  bun variants). It links to skills.sh. The page does not explicitly say who
+  authors it, but it is published in shadcn's own docs.
+  https://ui.shadcn.com/llms.txt lists the Skills page and an MCP Server page
+  (https://ui.shadcn.com/docs/mcp, not fetched). llms.txt has no install
+  command.
+  - Tailwind CSS: none found. I read https://tailwindcss.com/docs/installation
+  and the Next.js guide. Neither mentions a skill, Claude Code or an AI install
+  command. I did not search the rest of tailwindcss.com, so this is "none
+  found", not "confirmed none exists".
+
+  5. RTL
+  URL: https://ui.shadcn.com/docs/rtl (exists). Per-framework pages at
+  /docs/rtl/next, /docs/rtl/vite and /docs/rtl/start were not fetched.
+  - Page says components have "first-class support" for RTL. The CLI converts
+  physical classes to logical ones: `left-*`/`right-*` become `start-*`/`end-*`,
+  and `slide-in-from-right` becomes `slide-in-from-end`. Supported icons get
+  `rtl:rotate-180`.
+  - The page says "When you add components with `rtl: true` set in your
+  `components.json`". The components.json page I fetched does not list an `rtl`
+  field, so check the framework RTL page before relying on that key.
+  - Automatic transformation applies only to projects created with `shadcn
+  create` using the new styles (`base-nova`, `radix-nova`, etc.). Other styles
+  need the migration guide.
+  - Commands: `pnpm dlx shadcn@latest migrate rtl [path]`, and `pnpm dlx
+  shadcn@latest add direction`. Calendar, Pagination and Sidebar need manual
+  changes. A known tw-animate-css issue means portal content needs `dir="rtl"`,
+  e.g. `<PopoverContent dir="rtl">` and `<TooltipContent dir="rtl">`. The page
+  recommends Noto, Inter or Geist fonts.
+
+  Source URLs read: https://ui.shadcn.com/docs/installation/next,
+  https://tailwindcss.com/docs/installation/framework-guides/nextjs,
+  https://ui.shadcn.com/docs/monorepo,
+  https://ui.shadcn.com/docs/components-json, https://ui.shadcn.com/docs/skills,
+  https://ui.shadcn.com/llms.txt, https://ui.shadcn.com/docs/rtl,
+  https://tailwindcss.com/docs/installation.
+
+● Stack is up. Now installing Tailwind v4 in apps/web (the official Next.js
+  steps), then shadcn init.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'll pin them exactly as the repo does, then add the PostCSS config, the CSS
+  entry and the @/* alias shadcn needs.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● shadcn pulled in Geist from Google Fonts, which the brief forbids and which
+  lacks Arabic glyphs, so I'm switching to the system font stack and then adding
+  the components I need. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The scaffolding works. Before writing components, let me read the Arabic
+  messages and the remaining support helpers the scenes use.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the translations: the new labels the design needs, in English and Arabic.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The lockfile grew a lot; let me see what shadcn and cn bring in before
+  accepting them.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both are from the shadcn maintainers. I'll pin every new version exactly (the
+  repo's convention) and move the CSS-only ones (shadcn, tw-animate-css) to
+  devDependencies, and drop the Geist font.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the theme: neutral palette, one blue accent, the system font stack, and
+  only the tokens the components use.
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\app\globals.css)
+  ⎿  Couldn't write file
+  Read 1 file (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\app\globals.css)
+  ⎿  Added 60 lines, removed 117 lines
+        1 -@import "tailwindcss";                                        
+        2 -@import "tw-animate-css";                                     
+        3 -@import "shadcn/tailwind.css";                                
+        1 +@import 'tailwindcss';                                        
+        2 +@import 'tw-animate-css';                                     
+        3 +@import 'shadcn/tailwind.css';                                
+        4  
+        5 -@custom-variant dark (&:is(.dark *));                         
+        6 -                                                              
+        5  @theme inline {
+        8 -    --font-heading: var(--font-sans);                         
+        9 -    --font-sans: var(--font-sans);                            
+       10 -    --color-sidebar-ring: var(--sidebar-ring);                
+       11 -    --color-sidebar-border: var(--sidebar-border);            
+       12 -    --color-sidebar-accent-foreground: var(--sidebar-accent-fo
+          -reground);                                                    
+       13 -    --color-sidebar-accent: var(--sidebar-accent);            
+       14 -    --color-sidebar-primary-foreground: var(--sidebar-primary-
+          -foreground);                                                  
+       15 -    --color-sidebar-primary: var(--sidebar-primary);          
+       16 -    --color-sidebar-foreground: var(--sidebar-foreground);    
+       17 -    --color-sidebar: var(--sidebar);                          
+       18 -    --color-chart-5: var(--chart-5);                          
+       19 -    --color-chart-4: var(--chart-4);                          
+       20 -    --color-chart-3: var(--chart-3);                          
+       21 -    --color-chart-2: var(--chart-2);                          
+       22 -    --color-chart-1: var(--chart-1);                          
+       23 -    --color-ring: var(--ring);                                
+       24 -    --color-input: var(--input);                              
+       25 -    --color-border: var(--border);                            
+       26 -    --color-destructive: var(--destructive);                  
+       27 -    --color-accent-foreground: var(--accent-foreground);      
+       28 -    --color-accent: var(--accent);                            
+       29 -    --color-muted-foreground: var(--muted-foreground);        
+       30 -    --color-muted: var(--muted);                              
+       31 -    --color-secondary-foreground: var(--secondary-foreground);
+       32 -    --color-secondary: var(--secondary);                      
+       33 -    --color-primary-foreground: var(--primary-foreground);    
+       34 -    --color-primary: var(--primary);                          
+       35 -    --color-popover-foreground: var(--popover-foreground);    
+       36 -    --color-popover: var(--popover);                          
+       37 -    --color-card-foreground: var(--card-foreground);          
+       38 -    --color-card: var(--card);                                
+       39 -    --color-foreground: var(--foreground);                    
+       40 -    --color-background: var(--background);                    
+       41 -    --radius-sm: calc(var(--radius) * 0.6);                   
+       42 -    --radius-md: calc(var(--radius) * 0.8);                   
+       43 -    --radius-lg: var(--radius);                               
+       44 -    --radius-xl: calc(var(--radius) * 1.4);                   
+       45 -    --radius-2xl: calc(var(--radius) * 1.8);                  
+       46 -    --radius-3xl: calc(var(--radius) * 2.2);                  
+       47 -    --radius-4xl: calc(var(--radius) * 2.6);                  
+        6 +  /* The viewer's own fonts: nothing is fetched, and Arabic ha
+          +s glyphs on every system. */                                  
+        7 +  --font-sans:                                                
+        8 +    system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans',
+          + 'Noto Sans Arabic', Tahoma,                                  
+        9 +    sans-serif;                                               
+       10 +  --font-heading: var(--font-sans);                           
+       11 +  --color-ring: var(--ring);                                  
+       12 +  --color-input: var(--input);                                
+       13 +  --color-border: var(--border);                              
+       14 +  --color-destructive: var(--destructive);                    
+       15 +  --color-warning: var(--warning);                            
+       16 +  --color-accent-foreground: var(--accent-foreground);        
+       17 +  --color-accent: var(--accent);                              
+       18 +  --color-muted-foreground: var(--muted-foreground);          
+       19 +  --color-muted: var(--muted);                                
+       20 +  --color-secondary-foreground: var(--secondary-foreground);  
+       21 +  --color-secondary: var(--secondary);                        
+       22 +  --color-primary-foreground: var(--primary-foreground);      
+       23 +  --color-primary: var(--primary);                            
+       24 +  --color-popover-foreground: var(--popover-foreground);      
+       25 +  --color-popover: var(--popover);                            
+       26 +  --color-card-foreground: var(--card-foreground);            
+       27 +  --color-card: var(--card);                                  
+       28 +  --color-foreground: var(--foreground);                      
+       29 +  --color-background: var(--background);                      
+       30 +  --radius-sm: calc(var(--radius) * 0.6);                     
+       31 +  --radius-md: calc(var(--radius) * 0.8);                     
+       32 +  --radius-lg: var(--radius);                                 
+       33 +  --radius-xl: calc(var(--radius) * 1.4);                     
+       34 +  --radius-2xl: calc(var(--radius) * 1.8);                    
+       35  }
+       36  
+       37 +/* Neutral greys and one blue accent; every text colour passes
+          + WCAG AA on its background. */                                
+       38  :root {
+       51 -    --background: oklch(1 0 0);                               
+       52 -    --foreground: oklch(0.145 0 0);                           
+       53 -    --card: oklch(1 0 0);                                     
+       54 -    --card-foreground: oklch(0.145 0 0);                      
+       55 -    --popover: oklch(1 0 0);                                  
+       56 -    --popover-foreground: oklch(0.145 0 0);                   
+       57 -    --primary: oklch(0.205 0 0);                              
+       58 -    --primary-foreground: oklch(0.985 0 0);                   
+       59 -    --secondary: oklch(0.97 0 0);                             
+       60 -    --secondary-foreground: oklch(0.205 0 0);                 
+       61 -    --muted: oklch(0.97 0 0);                                 
+       62 -    --muted-foreground: oklch(0.556 0 0);                     
+       63 -    --accent: oklch(0.97 0 0);                                
+       64 -    --accent-foreground: oklch(0.205 0 0);                    
+       65 -    --destructive: oklch(0.577 0.245 27.325);                 
+       66 -    --border: oklch(0.922 0 0);                               
+       67 -    --input: oklch(0.922 0 0);                                
+       68 -    --ring: oklch(0.708 0 0);                                 
+       69 -    --chart-1: oklch(0.87 0 0);                               
+       70 -    --chart-2: oklch(0.556 0 0);                              
+       71 -    --chart-3: oklch(0.439 0 0);                              
+       72 -    --chart-4: oklch(0.371 0 0);                              
+       73 -    --chart-5: oklch(0.269 0 0);                              
+       74 -    --radius: 0.625rem;                                       
+       75 -    --sidebar: oklch(0.985 0 0);                              
+       76 -    --sidebar-foreground: oklch(0.145 0 0);                   
+       77 -    --sidebar-primary: oklch(0.205 0 0);                      
+       78 -    --sidebar-primary-foreground: oklch(0.985 0 0);           
+       79 -    --sidebar-accent: oklch(0.97 0 0);                        
+       80 -    --sidebar-accent-foreground: oklch(0.205 0 0);            
+       81 -    --sidebar-border: oklch(0.922 0 0);                       
+       82 -    --sidebar-ring: oklch(0.708 0 0);                         
+       39 +  --background: oklch(0.985 0 0);                             
+       40 +  --foreground: oklch(0.145 0 0);                             
+       41 +  --card: oklch(1 0 0);                                       
+       42 +  --card-foreground: oklch(0.145 0 0);                        
+       43 +  --popover: oklch(1 0 0);                                    
+       44 +  --popover-foreground: oklch(0.145 0 0);                     
+       45 +  --primary: oklch(0.488 0.217 264.4);                        
+       46 +  --primary-foreground: oklch(0.985 0 0);                     
+       47 +  --secondary: oklch(0.955 0 0);                              
+       48 +  --secondary-foreground: oklch(0.205 0 0);                   
+       49 +  --muted: oklch(0.955 0 0);                                  
+       50 +  --muted-foreground: oklch(0.45 0 0);                        
+       51 +  --accent: oklch(0.955 0.02 264);                            
+       52 +  --accent-foreground: oklch(0.38 0.17 264);                  
+       53 +  --destructive: oklch(0.505 0.213 27.5);                     
+       54 +  --warning: oklch(0.555 0.163 48.9);                         
+       55 +  --border: oklch(0.9 0 0);                                   
+       56 +  --input: oklch(0.72 0 0);                                   
+       57 +  --ring: oklch(0.488 0.217 264.4);                           
+       58 +  --radius: 0.625rem;                                         
+       59  }
+       60  
+       85 -.dark {                                                       
+       86 -    --background: oklch(0.145 0 0);                           
+       87 -    --foreground: oklch(0.985 0 0);                           
+       88 -    --card: oklch(0.205 0 0);                                 
+       89 -    --card-foreground: oklch(0.985 0 0);                      
+       90 -    --popover: oklch(0.205 0 0);                              
+       91 -    --popover-foreground: oklch(0.985 0 0);                   
+       92 -    --primary: oklch(0.922 0 0);                              
+       93 -    --primary-foreground: oklch(0.205 0 0);                   
+       94 -    --secondary: oklch(0.269 0 0);                            
+       95 -    --secondary-foreground: oklch(0.985 0 0);                 
+       96 -    --muted: oklch(0.269 0 0);                                
+       97 -    --muted-foreground: oklch(0.708 0 0);                     
+       98 -    --accent: oklch(0.269 0 0);                               
+       99 -    --accent-foreground: oklch(0.985 0 0);                    
+      100 -    --destructive: oklch(0.704 0.191 22.216);                 
+      101 -    --border: oklch(1 0 0 / 10%);                             
+      102 -    --input: oklch(1 0 0 / 15%);                              
+      103 -    --ring: oklch(0.556 0 0);                                 
+      104 -    --chart-1: oklch(0.87 0 0);                               
+      105 -    --chart-2: oklch(0.556 0 0);                              
+      106 -    --chart-3: oklch(0.439 0 0);                              
+      107 -    --chart-4: oklch(0.371 0 0);                              
+      108 -    --chart-5: oklch(0.269 0 0);                              
+      109 -    --sidebar: oklch(0.205 0 0);                              
+      110 -    --sidebar-foreground: oklch(0.985 0 0);                   
+      111 -    --sidebar-primary: oklch(0.488 0.243 264.376);            
+      112 -    --sidebar-primary-foreground: oklch(0.985 0 0);           
+      113 -    --sidebar-accent: oklch(0.269 0 0);                       
+      114 -    --sidebar-accent-foreground: oklch(0.985 0 0);            
+      115 -    --sidebar-border: oklch(1 0 0 / 10%);                     
+      116 -    --sidebar-ring: oklch(0.556 0 0);                         
+      117 -}                                                             
+      118 -                                                              
+       61  @layer base {
+       62    * {
+       63      @apply border-border outline-ring/50;
+      122 -    }                                                         
+       64 +  }                                                           
+       65    body {
+       66      @apply bg-background text-foreground;
+      125 -    }                                                         
+      126 -  button:not(:disabled), [role="button"]:not(:disabled) {     
+       67 +  }                                                           
+       68 +  button:not(:disabled),                                      
+       69 +  [role='button']:not(:disabled) {                            
+       70      cursor: pointer;
+      128 -    }                                                         
+       71 +  }                                                           
+       72    html {
+       73      @apply font-sans;
+      131 -    }                                                         
+      132 -}                                                             
+          \ No newline at end of file
+       74 +  }                                                           
+       75 +}                                                             
+
+● Now the layout:
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\app\layout.tsx)
+  ⎿  Couldn't write file
+
+  Read 1 file (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\app\layout.tsx)
+  ⎿  Added 2 lines, removed 6 lines
+       3  import { DEFAULT_LOCALE, directionOf, messages } from '@app/i18
+          n';
+       4  import type { Metadata } from 'next';
+       5  import type { ReactNode } from 'react';
+       6 -import { Geist } from "next/font/google";                      
+       7 -import { cn } from "@/lib/utils";                              
+       6  
+       9 -const geist = Geist({subsets:['latin'],variable:'--font-sans'})
+         -;                                                              
+      10 -                                                               
+       7  export const metadata: Metadata = { title: messages[DEFAULT_LOC
+          ALE].app.title };
+       8  
+       9  export default function RootLayout({ children }: { children: Re
+          actNode }) {
+      10    return (
+      15 -    <html lang={DEFAULT_LOCALE} dir={directionOf(DEFAULT_LOCALE
+         -)} className={cn("font-sans", geist.variable)}>                
+      16 -      <body style={{ fontFamily: 'system-ui, sans-serif', margi
+         -n: '2rem' }}>{children}</body>                                 
+      11 +    <html lang={DEFAULT_LOCALE} dir={directionOf(DEFAULT_LOCALE
+         +)}>                                                            
+      12 +      <body className="min-h-dvh antialiased">{children}</body>
+      13      </html>
+      14    );
+      15  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll format the generated files with the repo's Prettier, then replace the
+  hard-coded English "Close" in Dialog and Sheet with a closeLabel prop so the
+  text comes from i18n.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Quick typecheck and lint of the scaffolding before committing it:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Clean. Committing the setup as its own step.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the page components. Checking the Card and Badge APIs first:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Writing the shared pieces first: a rich-text helper (so seat chips can sit
+  inside translated sentences), the countdown, and seat chips.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the seat map: stage, legend, five sections with headers and waitlist
+  actions, a left-to-right grid with roving keyboard focus.
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\SeatMap.tsx)
+  ⎿  Couldn't write file
+
+  Read 5 files (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\SeatMap.tsx)
+  ⎿  Added 218 lines, removed 75 lines
+        1 -import type { Event, Seat } from '@app/contracts';            
+        2 -import { messages, type Locale } from '@app/i18n';            
+        1 +import { CheckIcon, XIcon } from 'lucide-react';              
+        2 +import { useState, type KeyboardEvent, type ReactNode } from '
+          +react';                                                       
+        3  
+        4 -import { SEAT_LOOK, row } from './styles.ts';                 
+        4 +import { MAX_WAITLIST_COUNT, type Event, type Seat, type SeatS
+          +tatus } from '@app/contracts';                                
+        5 +import { directionOf, messages, type Locale } from '@app/i18n'
+          +;                                                             
+        6 +import { cn } from 'cn';                                      
+        7 +                                                              
+        8 +import { Badge } from '@/components/ui/badge';                
+        9 +import { Button } from '@/components/ui/button';              
+       10 +import { NativeSelect, NativeSelectOption } from '@/components
+          +/ui/native-select';                                           
+       11 +import { Skeleton } from '@/components/ui/skeleton';          
+       12 +                                                              
+       13  import { text } from './text.ts';
+       14  
+       15 +type Look = SeatStatus | 'selected';                          
+       16 +                                                              
+       17 +const LOOKS: readonly Look[] = ['free', 'selected', 'held', 'b
+          +ooked', 'mine'];                                              
+       18 +                                                              
+       19 +// Each look differs by shape or mark too, never by colour alo
+          +ne.                                                           
+       20 +const LOOK_CLASS: Record<Look, string> = {                    
+       21 +  free: 'border-neutral-500 bg-card text-neutral-700 hover:bor
+          +der-primary hover:bg-accent hover:text-accent-foreground',    
+       22 +  selected: 'border-primary bg-primary text-primary-foreground
+          + hover:bg-primary/85',                                        
+       23 +  mine: 'border-primary bg-primary text-primary-foreground',  
+       24 +  held: 'border-neutral-300 bg-[repeating-linear-gradient(135d
+          +eg,var(--color-neutral-300)_0_2px,var(--color-neutral-100)_2px
+          +_5px)]',                                                      
+       25 +  booked: 'border-neutral-600 bg-neutral-600 text-white',     
+       26 +};                                                            
+       27 +                                                              
+       28 +const SEAT_CLASS =                                            
+       29 +  'grid size-6 shrink-0 place-items-center rounded-[5px] borde
+          +r text-[10px] leading-none font-medium tabular-nums transition
+          +-colors outline-none focus-visible:ring-2 focus-visible:ring-r
+          +ing focus-visible:ring-offset-2 focus-visible:ring-offset-card
+          + aria-disabled:cursor-not-allowed';                           
+       30 +                                                              
+       31 +function SeatFace({ look, number }: { look: Look; number?: num
+          +ber }) {                                                      
+       32 +  if (look === 'mine') return <CheckIcon className="size-3.5" 
+          +strokeWidth={3} aria-hidden />;                               
+       33 +  if (look === 'booked') return <XIcon className="size-3.5" st
+          +rokeWidth={3} aria-hidden />;                                 
+       34 +  if (look === 'held' || number === undefined) return null;   
+       35 +  return <span aria-hidden>{number}</span>;                   
+       36 +}                                                             
+       37 +                                                              
+       38 +/** The stage and the legend, shown while the seats load too. 
+          +*/                                                            
+       39 +function StageAndLegend({ locale }: { locale: Locale }) {     
+       40 +  const t = messages[locale].seats;                           
+       41 +  return (                                                    
+       42 +    <div className="flex flex-col items-center gap-4">        
+       43 +      <div className="grid h-9 w-full max-w-2xl place-items-ce
+          +nter rounded-b-[2rem] border border-t-0 bg-muted text-xs font-
+          +semibold tracking-[0.2em] text-muted-foreground uppercase">   
+       44 +        {t.stage}                                             
+       45 +      </div>                                                  
+       46 +      <ul aria-label={t.legend} className="flex flex-wrap just
+          +ify-center gap-x-5 gap-y-2 text-sm">                          
+       47 +        {LOOKS.map((look) => (                                
+       48 +          <li key={look} className="flex items-center gap-2"> 
+       49 +            <span aria-hidden className={cn(SEAT_CLASS, 'size-
+          +5', LOOK_CLASS[look])}>                                       
+       50 +              <SeatFace look={look} />                        
+       51 +            </span>                                           
+       52 +            {t[look]}                                         
+       53 +          </li>                                               
+       54 +        ))}                                                   
+       55 +      </ul>                                                   
+       56 +    </div>                                                    
+       57 +  );                                                          
+       58 +}                                                             
+       59 +                                                              
+       60 +const shell = 'space-y-6 rounded-xl bg-card p-4 ring-1 ring-fo
+          +reground/10 sm:p-5';                                          
+       61 +                                                              
+       62 +/** The map's frame while the seats load. */                  
+       63 +export function SeatMapSkeleton({ locale, event }: { locale: L
+          +ocale; event: Event }) {                                      
+       64 +  return (                                                    
+       65 +    <section aria-busy className={shell}>                     
+       66 +      <h2 className="sr-only">{messages[locale].seats.title}</
+          +h2>                                                           
+       67 +      <StageAndLegend locale={locale} />                      
+       68 +      <p className="sr-only">{messages[locale].app.loading}</p
+          +>                                                             
+       69 +      <div className="flex flex-wrap justify-center gap-x-8 ga
+          +p-y-8">                                                       
+       70 +        {event.sections.map((section) => (                    
+       71 +          <Skeleton key={section} className="h-[19rem] w-[19re
+          +m]" />                                                        
+       72 +        ))}                                                   
+       73 +      </div>                                                  
+       74 +    </section>                                                
+       75 +  );                                                          
+       76 +}                                                             
+       77 +                                                              
+       78  interface Props {
+       79    locale: Locale;
+       80    event: Event;
+       81    seats: readonly Seat[];
+       82    selection: readonly string[];
+       83 +  counts: Record<string, number>;                             
+       84 +  busy: boolean;                                              
+       85    onToggle(seatId: string): void;
+       86 +  onCount(section: string, count: number): void;              
+       87 +  onJoin(section: string, count: number): void;               
+       88 +  /** What a section's own actions answered, shown under its h
+          +eader. */                                                     
+       89 +  noticeFor(section: string): ReactNode;                      
+       90  }
+       91  
+       15 -/** Every section, row and seat, each status with its own look
+          -. Only free seats can be selected. */                         
+       16 -export function SeatMap({ locale, event, seats, selection, onT
+          -oggle }: Props) {                                             
+       92 +/**                                                           
+       93 + * Every section, row and seat. The venue reads left to right 
+          +in both languages, so seat 1 is on                            
+       94 + * the same side for everyone. One tab stop per section; the a
+          +rrow keys move between its seats.                             
+       95 + */                                                           
+       96 +export function SeatMap(props: Props) {                       
+       97 +  const { locale, event, seats } = props;                     
+       98    const t = messages[locale].seats;
+       18 -  const chosen = new Set(selection);                          
+       99    return (
+       20 -    <section aria-labelledby="seat-map-title">                
+       21 -      <h2 id="seat-map-title">{t.title}</h2>                  
+       22 -      <Legend locale={locale} />                              
+       23 -      <div style={{ ...row, alignItems: 'flex-start', gap: '1.
+          -5rem' }}>                                                     
+       24 -        {event.sections.map((section) => {                    
+       25 -          const inSection = seats.filter((s) => s.section === 
+          -section);                                                     
+       26 -          const rows = [...new Set(inSection.map((s) => s.row)
+          -)].sort((a, b) => a - b);                                     
+       27 -          return (                                            
+       28 -            <div key={section}>                               
+       29 -              <h3 style={{ margin: '0.5rem 0' }}>{text(locale,
+          - t.section, { section })}</h3>                                
+       30 -              {rows.map((r) => (                              
+       31 -                <div key={r} style={{ display: 'flex', gap: 2,
+          - marginBottom: 2 }}>                                          
+       32 -                  <span style={{ width: '3.5rem', fontSize: 12
+          - }}>                                                          
+       33 -                    {text(locale, t.row, { row: r })}         
+       34 -                  </span>                                     
+       35 -                  {inSection                                  
+       36 -                    .filter((s) => s.row === r)               
+       37 -                    .sort((a, b) => a.number - b.number)      
+       38 -                    .map((seat) => {                          
+       39 -                      const selected = chosen.has(seat.seatId)
+          -;                                                             
+       40 -                      const look = selected ? 'selected' : sea
+          -t.status;                                                     
+       41 -                      const label = `${seat.seatId}: ${selecte
+          -d ? t.selected : t[seat.status]}`;                            
+       42 -                      return (                                
+       43 -                        <button                               
+       44 -                          key={seat.seatId}                   
+       45 -                          type="button"                       
+       46 -                          title={label}                       
+       47 -                          aria-label={label}                  
+       48 -                          aria-pressed={selected}             
+       49 -                          disabled={seat.status !== 'free' && 
+          -!selected}                                                    
+       50 -                          onClick={() => onToggle(seat.seatId)
+          -}                                                             
+       51 -                          style={{                            
+       52 -                            ...SEAT_LOOK[look],               
+       53 -                            width: 26,                        
+       54 -                            height: 24,                       
+       55 -                            padding: 0,                       
+       56 -                            fontSize: 11,                     
+       57 -                            borderRadius: 4,                  
+       58 -                            cursor: seat.status === 'free' ? '
+          -pointer' : 'default',                                         
+       59 -                          }}                                  
+       60 -                        >                                     
+       61 -                          <bdi dir="ltr">{seat.number}</bdi>  
+       62 -                        </button>                             
+       63 -                      );                                      
+       64 -                    })}                                       
+       65 -                </div>                                        
+       66 -              ))}                                             
+       67 -            </div>                                            
+       68 -          );                                                  
+       69 -        })}                                                   
+      100 +    <section aria-labelledby="seat-map-title" className={shell
+          +}>                                                            
+      101 +      <h2 id="seat-map-title" className="sr-only">            
+      102 +        {t.title}                                             
+      103 +      </h2>                                                   
+      104 +      <StageAndLegend locale={locale} />                      
+      105 +      <div className="overflow-x-auto pb-1">                  
+      106 +        <div dir="ltr" className="flex flex-wrap justify-cente
+          +r gap-x-8 gap-y-8">                                           
+      107 +          {event.sections.map((section) => (                  
+      108 +            <SectionBlock                                     
+      109 +              key={section}                                   
+      110 +              {...props}                                      
+      111 +              section={section}                               
+      112 +              seats={seats.filter((s) => s.section === section
+          +)}                                                            
+      113 +            />                                                
+      114 +          ))}                                                 
+      115 +        </div>                                                
+      116        </div>
+      117      </section>
+      118    );
+      119  }
+      120  
+       75 -function Legend({ locale }: { locale: Locale }) {             
+       76 -  const t = messages[locale].seats;                           
+       77 -  const looks = ['free', 'held', 'booked', 'mine', 'selected']
+          - as const;                                                    
+      121 +function SectionBlock(props: Props & { section: string }) {   
+      122 +  const { locale, section, seats, selection, counts, busy } = 
+          +props;                                                        
+      123 +  const t = messages[locale];                                 
+      124 +  const chosen = new Set(selection);                          
+      125 +  const [active, setActive] = useState<string | undefined>(); 
+      126 +  const rows = [...new Set(seats.map((s) => s.row))].sort((a, 
+          +b) => a - b);                                                 
+      127 +  const byRow = new Map(                                      
+      128 +    rows.map((r) => [r, seats.filter((s) => s.row === r).sort(
+          +(a, b) => a.number - b.number)]),                             
+      129 +  );                                                          
+      130 +  const free = seats.filter((s) => s.status === 'free').length
+          +;                                                             
+      131 +  const count = counts[section] ?? 1;                         
+      132 +  const title = text(locale, t.seats.section, { section });   
+      133 +  const focusable = seats.some((s) => s.seatId === active) ? a
+          +ctive : byRow.get(rows[0] ?? -1)?.[0]?.seatId;                
+      134 +                                                              
+      135 +  function move(e: KeyboardEvent<HTMLDivElement>) {           
+      136 +    const current = seats.find((s) => s.seatId === focusable);
+      137 +    if (current === undefined) return;                        
+      138 +    const rowIndex = rows.indexOf(current.row);               
+      139 +    const inRow = byRow.get(current.row) ?? [];               
+      140 +    const at = inRow.indexOf(current);                        
+      141 +    const pick = (r: number, i: number) => {                  
+      142 +      const target = byRow.get(rows[Math.min(Math.max(r, 0), r
+          +ows.length - 1)] ?? -1) ?? [];                                
+      143 +      return target[Math.min(Math.max(i, 0), target.length - 1
+          +)];                                                           
+      144 +    };                                                        
+      145 +    const next: Record<string, Seat | undefined> = {          
+      146 +      ArrowRight: pick(rowIndex, at + 1),                     
+      147 +      ArrowLeft: pick(rowIndex, at - 1),                      
+      148 +      ArrowDown: pick(rowIndex + 1, at),                      
+      149 +      ArrowUp: pick(rowIndex - 1, at),                        
+      150 +      Home: pick(rowIndex, 0),                                
+      151 +      End: pick(rowIndex, inRow.length - 1),                  
+      152 +    };                                                        
+      153 +    const target = next[e.key];                               
+      154 +    if (target === undefined) return;                         
+      155 +    e.preventDefault();                                       
+      156 +    setActive(target.seatId);                                 
+      157 +    document.getElementById(`seat-${target.seatId}`)?.focus();
+      158 +  }                                                           
+      159 +                                                              
+      160    return (
+       79 -    <div style={row} aria-label={t.legend}>                   
+       80 -      {looks.map((look) => (                                  
+       81 -        <span key={look} style={row}>                         
+       82 -          <span                                               
+       83 -            aria-hidden                                       
+       84 -            style={{                                          
+       85 -              ...SEAT_LOOK[look],                             
+       86 -              display: 'inline-block',                        
+       87 -              width: 18,                                      
+       88 -              height: 16,                                     
+       89 -              borderRadius: 3,                                
+       90 -            }}                                                
+       91 -          />                                                  
+       92 -          {t[look]}                                           
+       93 -        </span>                                               
+       94 -      ))}                                                     
+      161 +    <div className="flex flex-col gap-3">                     
+      162 +      <div                                                    
+      163 +        dir={directionOf(locale)}                             
+      164 +        className="flex w-0 min-w-full flex-wrap items-center 
+          +gap-x-2 gap-y-2"                                              
+      165 +      >                                                       
+      166 +        <h3 className="text-sm font-semibold">{title}</h3>    
+      167 +        {free === 0 ? (                                       
+      168 +          <Badge variant="secondary">{t.seats.full}</Badge>   
+      169 +        ) : (                                                 
+      170 +          <span className="text-xs text-muted-foreground">    
+      171 +            {text(locale, t.seats.freeCount, { count: free }, 
+          +free)}                                                        
+      172 +          </span>                                             
+      173 +        )}                                                    
+      174 +        <div className="ms-auto flex items-center gap-1.5">   
+      175 +          <NativeSelect                                       
+      176 +            size="sm"                                         
+      177 +            aria-label={t.waitlist.count}                     
+      178 +            value={count}                                     
+      179 +            onChange={(e) => props.onCount(section, Number(e.t
+          +arget.value))}                                                
+      180 +          >                                                   
+      181 +            {Array.from({ length: MAX_WAITLIST_COUNT }, (_, i)
+          + => i + 1).map((n) => (                                       
+      182 +              <NativeSelectOption key={n} value={n}>          
+      183 +                {new Intl.NumberFormat(locale).format(n)}     
+      184 +              </NativeSelectOption>                           
+      185 +            ))}                                               
+      186 +          </NativeSelect>                                     
+      187 +          <Button                                             
+      188 +            type="button"                                     
+      189 +            size="sm"                                         
+      190 +            variant={free === 0 ? 'default' : 'outline'}      
+      191 +            disabled={busy}                                   
+      192 +            onClick={() => props.onJoin(section, count)}      
+      193 +          >                                                   
+      194 +            {t.waitlist.join}                                 
+      195 +          </Button>                                           
+      196 +        </div>                                                
+      197 +      </div>                                                  
+      198 +      {props.noticeFor(section)}                              
+      199 +      <div role="grid" aria-label={title} className="flex flex
+          +-col gap-1" onKeyDown={move}>                                 
+      200 +        {rows.map((r) => (                                    
+      201 +          <div role="row" key={r} className="flex items-center
+          + gap-1">                                                      
+      202 +            <span                                             
+      203 +              role="rowheader"                                
+      204 +              className="w-5 shrink-0 pe-1 text-end text-[11px
+          +] text-muted-foreground tabular-nums"                         
+      205 +            >                                                 
+      206 +              <span aria-hidden>{r}</span>                    
+      207 +              <span className="sr-only">{text(locale, t.seats.
+          +row, { row: r })}</span>                                      
+      208 +            </span>                                           
+      209 +            {(byRow.get(r) ?? []).map((seat) => {             
+      210 +              const selected = chosen.has(seat.seatId);       
+      211 +              const look: Look = selected ? 'selected' : seat.
+          +status;                                                       
+      212 +              const selectable = seat.status === 'free' || sel
+          +ected;                                                        
+      213 +              const label = `${seat.seatId}: ${t.seats[look]}`
+          +;                                                             
+      214 +              return (                                        
+      215 +                <span role="gridcell" key={seat.seatId}>      
+      216 +                  <button                                     
+      217 +                    id={`seat-${seat.seatId}`}                
+      218 +                    type="button"                             
+      219 +                    tabIndex={seat.seatId === focusable ? 0 : 
+          +-1}                                                           
+      220 +                    title={label}                             
+      221 +                    aria-label={label}                        
+      222 +                    aria-pressed={selected}                   
+      223 +                    aria-disabled={!selectable}               
+      224 +                    onFocus={() => setActive(seat.seatId)}    
+      225 +                    onClick={() => {                          
+      226 +                      if (selectable) props.onToggle(seat.seat
+          +Id);                                                          
+      227 +                    }}                                        
+      228 +                    className={cn(SEAT_CLASS, LOOK_CLASS[look]
+          +)}                                                            
+      229 +                  >                                           
+      230 +                    <SeatFace look={look} number={seat.number}
+          + />                                                           
+      231 +                  </button>                                   
+      232 +                </span>                                       
+      233 +              );                                              
+      234 +            })}                                               
+      235 +          </div>                                              
+      236 +        ))}                                                   
+      237 +      </div>                                                  
+      238      </div>
+      239    );
+      240  }
+
+● Now the notice box, rebuilt on the shadcn Alert, with a place so each notice
+  shows next to the action that caused it:
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\NoticeBox.tsx)
+  ⎿  Added 58 lines, removed 25 lines
+       1 +import { CircleAlertIcon, InfoIcon, TimerIcon, WifiOffIcon } fr
+         +om 'lucide-react';                                             
+       2 +                                                               
+       3  import type { Seat } from '@app/contracts';
+       4  import { errorMessage, messages, seatList, type Locale } from '
+          @app/i18n';
+       5 +import { cn } from 'cn';                                       
+       6  
+       7 +import { Alert, AlertDescription } from '@/components/ui/alert'
+         +;                                                              
+       8 +import { Button } from '@/components/ui/button';               
+       9 +                                                               
+      10  import type { ApiError } from './api.ts';
+       5 -import { noticeLook, row } from './styles.ts';                 
+      11  import { suggestInstead } from './suggest.ts';
+      12  import { text } from './text.ts';
+      13  import { secondsLeft, useNow } from './time.ts';
+      14  
+      15 +/**                                                            
+      16 + * Where a notice shows: next to the action that caused it. `ho
+         +ld` is the offer banner while                                  
+      17 + * there is one, the action bar otherwise.                     
+      18 + */                                                            
+      19 +export type NoticePlace = 'bar' | 'hold' | 'tickets' | `section
+         +:${string}`;                                                   
+      20 +                                                               
+      21  /** What the page tells the user after an action. Kept as data,
+           so a language switch re-renders it. */
+      11 -export type Notice =                                           
+      22 +export type Notice = { place: NoticePlace } & (                
+      23    | {
+      24        kind: 'error';
+      25        error: ApiError;
+     ...
+      29        at: number;
+      30      }
+      31    | { kind: 'network' }
+      21 -  | { kind: 'info'; render(locale: Locale): string };          
+      32 +  | { kind: 'info'; render(locale: Locale): string }           
+      33 +);                                                             
+      34  
+      35  interface Props {
+      36    locale: Locale;
+     ...
+      41    onJoinWaitlist(section: string, count: number): void;
+      42  }
+      43  
+      44 +const errorLook = 'border-destructive/30 bg-destructive/5 text-
+         +destructive';                                                  
+      45 +                                                               
+      46  export function NoticeBox({ locale, notice, seats, busy, onHold
+          , onJoinWaitlist }: Props) {
+      47    const now = useNow();
+      48    if (notice.kind === 'info')
+      49      return (
+      36 -      <p style={noticeLook.info} role="status">                
+      37 -        {notice.render(locale)}                                
+      38 -      </p>                                                     
+      50 +      <Alert role="status" className="border-primary/25 bg-acce
+         +nt text-accent-foreground">                                    
+      51 +        <InfoIcon aria-hidden />                               
+      52 +        <AlertDescription className="text-accent-foreground">  
+      53 +          {notice.render(locale)}                              
+      54 +        </AlertDescription>                                    
+      55 +      </Alert>                                                 
+      56      );
+      57    if (notice.kind === 'network')
+      58      return (
+      42 -      <p style={noticeLook.error} role="alert">                
+      43 -        {messages[locale].network.failed}                      
+      44 -      </p>                                                     
+      59 +      <Alert variant="destructive" className={errorLook}>      
+      60 +        <WifiOffIcon aria-hidden />                            
+      61 +        <AlertDescription>{messages[locale].network.failed}</Al
+         +ertDescription>                                                
+      62 +      </Alert>                                                 
+      63      );
+      64  
+      65    const { code, details } = notice.error;
+     ...
+      69      const left = secondsLeft(notice.at + (details.retryAfterSec
+          onds ?? 0) * 1000, now);
+      70      if (left === 0) return null;
+      71      return (
+      54 -      <p style={noticeLook.error} role="alert">                
+      55 -        {errorMessage(locale, code, { retryAfterSeconds: left }
+         -)}                                                             
+      56 -      </p>                                                     
+      72 +      <Alert variant="destructive" className={errorLook}>      
+      73 +        <TimerIcon aria-hidden />                              
+      74 +        <AlertDescription className="tabular-nums">            
+      75 +          {errorMessage(locale, code, { retryAfterSeconds: left
+         + })}                                                           
+      76 +        </AlertDescription>                                    
+      77 +      </Alert>                                                 
+      78      );
+      79    }
+      80  
+     ...
+      113    }
+      114  
+      115    return (
+       95 -    <div style={noticeLook.error} role="alert">               
+       96 -      <p style={{ marginTop: 0 }}>{errorMessage(locale, code, 
+          -details)}</p>                                                 
+       97 -      {code === 'SEAT_GAP' && actions.length > 0 && <p>{t.gapT
+          -itle}</p>}                                                    
+       98 -      {actions.length > 0 && (                                
+       99 -        <div style={row}>                                     
+      100 -          {actions.map((action) => (                          
+      101 -            <button key={action.label} type="button" disabled=
+          -{busy} onClick={action.run}>                                  
+      102 -              {action.label}                                  
+      103 -            </button>                                         
+      104 -          ))}                                                 
+      105 -        </div>                                                
+      106 -      )}                                                      
+      107 -    </div>                                                    
+      116 +    <Alert variant="destructive" className={errorLook}>       
+      117 +      <CircleAlertIcon aria-hidden />                         
+      118 +      <AlertDescription className={cn('space-y-2 text-destruct
+          +ive')}>                                                       
+      119 +        <p>{errorMessage(locale, code, details)}</p>          
+      120 +        {code === 'SEAT_GAP' && actions.length > 0 && (       
+      121 +          <p className="text-foreground">{t.gapTitle}</p>     
+      122 +        )}                                                    
+      123 +        {actions.length > 0 && (                              
+      124 +          <div className="flex flex-wrap gap-2 pt-1">         
+      125 +            {actions.map((action) => (                        
+      126 +              <Button                                         
+      127 +                key={action.label}                            
+      128 +                type="button"                                 
+      129 +                size="sm"                                     
+      130 +                variant="outline"                             
+      131 +                disabled={busy}                               
+      132 +                onClick={action.run}                          
+      133 +              >                                               
+      134 +                {action.label}                                
+      135 +              </Button>                                       
+      136 +            ))}                                               
+      137 +          </div>                                              
+      138 +        )}                                                    
+      139 +      </AlertDescription>                                     
+      140 +    </Alert>                                                  
+      141    );
+      142  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the sticky action bar and the offer banner:
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\ActionBar.tsx)
+  ⎿  Wrote 131 lines to
+     ~\Desktop\projects\esb-06\apps\web\src\client\ActionBar.tsx
+       1 import type { ReactNode } from 'react';
+       2 
+       3 import { MAX_SEATS_PER_HOLD, type MeResponse } from '@app/contra
+         cts';
+       4 import { messages, seatList, type Locale } from '@app/i18n';
+       5 
+       6 import { Button } from '@/components/ui/button';
+       7 
+       8 import { Countdown } from './Countdown.tsx';
+       9 import { SeatChips } from './SeatChips.tsx';
+     … +122 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\OfferBanner.tsx)
+  ⎿  Wrote 68 lines to
+     ~\Desktop\projects\esb-06\apps\web\src\client\OfferBanner.tsx
+       1 import { BellRingIcon } from 'lucide-react';
+       2 import type { ReactNode } from 'react';
+       3 
+       4 import type { MeResponse } from '@app/contracts';
+       5 import { messages, type Locale } from '@app/i18n';
+       6 
+       7 import { Button } from '@/components/ui/button';
+       8 
+       9 import { Countdown } from './Countdown.tsx';
+      10 import { SeatChips } from './SeatChips.tsx';
+     … +58 lines (ctrl+o to expand)
+
+● Now "My tickets": bookings and waitlist entries.
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\BookingsList.tsx)
+  ⎿  Added 38 lines, removed 24 lines
+       1 +import { TicketIcon } from 'lucide-react';                     
+       2 +                                                               
+       3  import type { MeResponse } from '@app/contracts';
+       2 -import { messages, seatList, type Locale } from '@app/i18n';   
+       4 +import { messages, type Locale } from '@app/i18n';             
+       5  
+       4 -import { box } from './styles.ts';                             
+       5 -import { text } from './text.ts';                              
+       6 +import { Card, CardContent, CardHeader, CardTitle } from '@/com
+         +ponents/ui/card';                                              
+       7 +import { Skeleton } from '@/components/ui/skeleton';           
+       8 +                                                               
+       9 +import { SeatChips } from './SeatChips.tsx';                   
+      10 +import { richText } from './text.ts';                          
+      11  import { formatMoment } from './time.ts';
+      12  
+       8 -/** The user's confirmed seats. */                             
+      13 +/** The user's confirmed seats; undefined while they load. */  
+      14  export function BookingsList({
+      15    locale,
+      16    bookings,
+      17  }: {
+      18    locale: Locale;
+      14 -  bookings: MeResponse['bookings'];                            
+      19 +  bookings: MeResponse['bookings'] | undefined;                
+      20  }) {
+      21    const t = messages[locale].bookings;
+      22    return (
+      18 -    <section aria-labelledby="bookings-title" style={box}>     
+      19 -      <h2 id="bookings-title" style={{ marginTop: 0 }}>        
+      20 -        {t.title}                                              
+      21 -      </h2>                                                    
+      22 -      {bookings.length === 0 ? (                               
+      23 -        <p>{t.none}</p>                                        
+      24 -      ) : (                                                    
+      25 -        <ul>                                                   
+      26 -          {bookings.map((b) => (                               
+      27 -            <li key={b.bookingId}>                             
+      28 -              {text(locale, t.item, {                          
+      29 -                time: formatMoment(locale, b.bookedAt),        
+      30 -                seats: seatList(locale, b.seatIds),            
+      31 -              })}                                              
+      32 -            </li>                                              
+      33 -          ))}                                                  
+      34 -        </ul>                                                  
+      35 -      )}                                                       
+      36 -    </section>                                                 
+      23 +    <Card size="sm" aria-labelledby="bookings-title">          
+      24 +      <CardHeader>                                             
+      25 +        <CardTitle>                                            
+      26 +          <h3 id="bookings-title">{t.title}</h3>               
+      27 +        </CardTitle>                                           
+      28 +      </CardHeader>                                            
+      29 +      <CardContent>                                            
+      30 +        {bookings === undefined ? (                            
+      31 +          <Skeleton className="h-14" />                        
+      32 +        ) : bookings.length === 0 ? (                          
+      33 +          <p className="flex items-center gap-2 text-muted-fore
+         +ground">                                                       
+      34 +            <TicketIcon className="size-4 shrink-0" aria-hidden
+         + />                                                            
+      35 +            {t.none}                                           
+      36 +          </p>                                                 
+      37 +        ) : (                                                  
+      38 +          <ul className="space-y-2">                           
+      39 +            {bookings.map((b) => (                             
+      40 +              <li key={b.bookingId} className="rounded-lg borde
+         +r bg-background p-2.5 leading-7">                              
+      41 +                {richText(locale, t.item, {                    
+      42 +                  time: <span className="text-muted-foreground"
+         +>{formatMoment(locale, b.bookedAt)}</span>,                    
+      43 +                  seats: <SeatChips seatIds={b.seatIds} />,    
+      44 +                })}                                            
+      45 +              </li>                                            
+      46 +            ))}                                                
+      47 +          </ul>                                                
+      48 +        )}                                                     
+      49 +      </CardContent>                                           
+      50 +    </Card>                                                    
+      51    );
+      52  }
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\WaitlistPanel.tsx)
+  ⎿  Added 68 lines, removed 63 lines
+       1 -import { MAX_WAITLIST_COUNT, type WaitlistEntry } from '@app/co
+         -ntracts';                                                      
+       1 +import { ClockIcon } from 'lucide-react';                      
+       2 +import type { ReactNode } from 'react';                        
+       3 +                                                               
+       4 +import type { WaitlistEntry } from '@app/contracts';           
+       5  import { messages, type Locale } from '@app/i18n';
+       6  
+       4 -import { box, row } from './styles.ts';                        
+       7 +import { Badge } from '@/components/ui/badge';                 
+       8 +import { Button } from '@/components/ui/button';               
+       9 +import { Card, CardContent, CardDescription, CardHeader, CardTi
+         +tle } from '@/components/ui/card';                             
+      10 +import { Skeleton } from '@/components/ui/skeleton';           
+      11 +                                                               
+      12  import { text } from './text.ts';
+      13  
+      14  interface Props {
+      15    locale: Locale;
+       9 -  sections: readonly string[];                                 
+      10 -  entries: readonly WaitlistEntry[];                           
+      11 -  counts: Record<string, number>;                              
+      16 +  /** Undefined while they load. */                            
+      17 +  entries: readonly WaitlistEntry[] | undefined;               
+      18    busy: boolean;
+      13 -  onCount(section: string, count: number): void;               
+      14 -  onJoin(section: string, count: number): void;                
+      19 +  notice: ReactNode;                                           
+      20    onLeave(entryId: string): void;
+      21  }
+      22  
+      18 -/** A "Join waitlist" button per section, and the user's entrie
+         -s with their position. */                                      
+      19 -export function WaitlistPanel(props: Props) {                  
+      20 -  const { locale, sections, entries, counts, busy } = props;   
+      23 +/** The user's waitlist entries with their position; each secti
+         +on's header has its Join action. */                            
+      24 +export function WaitlistPanel({ locale, entries, busy, notice, 
+         +onLeave }: Props) {                                            
+      25    const t = messages[locale].waitlist;
+      26    return (
+      23 -    <section aria-labelledby="waitlist-title" style={box}>     
+      24 -      <h2 id="waitlist-title" style={{ marginTop: 0 }}>        
+      25 -        {t.title}                                              
+      26 -      </h2>                                                    
+      27 -      {entries.length > 0 && (                                 
+      28 -        <ul>                                                   
+      29 -          {entries.map((entry) => (                            
+      30 -            <li key={entry.entryId} style={{ ...row, marginBott
+         -om: '0.5rem' }}>                                               
+      31 -              <span>                                           
+      32 -                {text(locale, t.entry, { section: entry.section
+         -, count: entry.count }, entry.count)}                          
+      33 -              </span>                                          
+      34 -              <strong>                                         
+      35 -                {entry.position === null                       
+      36 -                  ? t.status[entry.status]                     
+      37 -                  : text(locale, t.position, { position: entry.
+         -position })}                                                   
+      38 -              </strong>                                        
+      39 -              {entry.status === 'waiting' && (                 
+      40 -                <button type="button" disabled={busy} onClick={
+         -() => props.onLeave(entry.entryId)}>                           
+      41 -                  {t.leave}                                    
+      42 -                </button>                                      
+      43 -              )}                                               
+      44 -            </li>                                              
+      45 -          ))}                                                  
+      46 -        </ul>                                                  
+      47 -      )}                                                       
+      48 -      <p>{t.intro}</p>                                         
+      49 -      <div style={{ ...row, gap: '1rem' }}>                    
+      50 -        {sections.map((section) => {                           
+      51 -          const count = counts[section] ?? 1;                  
+      52 -          return (                                             
+      53 -            <span key={section} style={row}>                   
+      54 -              <label>                                          
+      55 -                {text(locale, messages[locale].seats.section, {
+         - section })}{' '}                                              
+      56 -                <select                                        
+      57 -                  aria-label={t.count}                         
+      58 -                  value={count}                                
+      59 -                  onChange={(e) => props.onCount(section, Numbe
+         -r(e.target.value))}                                            
+      60 -                >                                              
+      61 -                  {Array.from({ length: MAX_WAITLIST_COUNT }, (
+         -_, i) => i + 1).map((n) => (                                   
+      62 -                    <option key={n} value={n}>                 
+      63 -                      {new Intl.NumberFormat(locale).format(n)}
+      64 -                    </option>                                  
+      65 -                  ))}                                          
+      66 -                </select>                                      
+      67 -              </label>                                         
+      68 -              <button type="button" disabled={busy} onClick={()
+         - => props.onJoin(section, count)}>                             
+      69 -                {t.join}                                       
+      70 -              </button>                                        
+      71 -            </span>                                            
+      72 -          );                                                   
+      73 -        })}                                                    
+      74 -      </div>                                                   
+      75 -    </section>                                                 
+      27 +    <Card size="sm" aria-labelledby="waitlist-title">          
+      28 +      <CardHeader>                                             
+      29 +        <CardTitle>                                            
+      30 +          <h3 id="waitlist-title">{t.title}</h3>               
+      31 +        </CardTitle>                                           
+      32 +        <CardDescription>{t.intro}</CardDescription>           
+      33 +      </CardHeader>                                            
+      34 +      <CardContent className="space-y-3">                      
+      35 +        {notice}                                               
+      36 +        {entries === undefined ? (                             
+      37 +          <Skeleton className="h-14" />                        
+      38 +        ) : entries.length === 0 ? (                           
+      39 +          <p className="flex items-center gap-2 text-muted-fore
+         +ground">                                                       
+      40 +            <ClockIcon className="size-4 shrink-0" aria-hidden 
+         +/>                                                             
+      41 +            {t.none}                                           
+      42 +          </p>                                                 
+      43 +        ) : (                                                  
+      44 +          <ul className="space-y-2">                           
+      45 +            {entries.map((entry) => (                          
+      46 +              <li                                              
+      47 +                key={entry.entryId}                            
+      48 +                className="flex flex-wrap items-center gap-2 ro
+         +unded-lg border bg-background p-2.5"                           
+      49 +              >                                                
+      50 +                <span className="font-medium">                 
+      51 +                  {text(                                       
+      52 +                    locale,                                    
+      53 +                    t.entry,                                   
+      54 +                    { section: entry.section, count: entry.coun
+         +t },                                                           
+      55 +                    entry.count,                               
+      56 +                  )}                                           
+      57 +                </span>                                        
+      58 +                {entry.position === null ? (                   
+      59 +                  <Badge variant="secondary">{t.status[entry.st
+         +atus]}</Badge>                                                 
+      60 +                ) : (                                          
+      61 +                  <Badge>{text(locale, t.position, { position: 
+         +entry.position })}</Badge>                                     
+      62 +                )}                                             
+      63 +                {entry.status === 'waiting' && (               
+      64 +                  <Button                                      
+      65 +                    type="button"                              
+      66 +                    size="sm"                                  
+      67 +                    variant="outline"                          
+      68 +                    className="ms-auto"                        
+      69 +                    disabled={busy}                            
+      70 +                    onClick={() => onLeave(entry.entryId)}     
+      71 +                  >                                            
+      72 +                    {t.leave}                                  
+      73 +                  </Button>                                    
+      74 +                )}                                             
+      75 +              </li>                                            
+      76 +            ))}                                                
+      77 +          </ul>                                                
+      78 +        )}                                                     
+      79 +      </CardContent>                                           
+      80 +    </Card>                                                    
+      81    );
+      82  }
+  Ran 1 shell command (ctrl+o to expand)
+
+● Header (event, start line, name, connection, language) and the name form:
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\PageHeader.tsx)
+  ⎿  Wrote 83 lines to
+     ~\Desktop\projects\esb-06\apps\web\src\client\PageHeader.tsx
+      1 import { CalendarDaysIcon } from 'lucide-react';
+      2 import type { ReactNode } from 'react';
+      3 
+      4 import type { Event } from '@app/contracts';
+      5 import { LOCALES, messages, type Locale } from '@app/i18n';
+      6 import { cn } from 'cn';
+      7 
+      8 import { text } from './text.ts';
+      9 import { formatStart } from './time.ts';
+     … +74 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-06\apps\web\src\client\NameForm.tsx)
+  ⎿  Wrote 53 lines to
+     ~\Desktop\projects\esb-06\apps\web\src\client\NameForm.tsx
+       1 import type { FormEvent } from 'react';
+       2 
+       3 import { USER_ID_MAX_LENGTH, userIdSchema } from '@app/contracts
+         ';
+       4 import { messages, type Locale } from '@app/i18n';
+       5 
+       6 import { Button } from '@/components/ui/button';
+       7 import { Input } from '@/components/ui/input';
+       8 import { Label } from '@/components/ui/label';
+       9 
+     … +44 lines (ctrl+o to expand)
+
+● Now the page itself. The logic stays as it was; the only addition is the place
+  each notice carries, plus the open/closed state of the name dialog and the
+  tickets drawer.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll apply the logic edits as exact replacements so the diff shows how little
+  of the behaviour changes, then replace the render.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the render part:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck and lint pass. To iterate quickly I'll stop this stack's web
+  container and run next dev on its port (3600) against the stack's API, so CORS
+  and the screenshot script work unchanged.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● While the dev server starts, let me tighten the two scenes whose check was any
+  status element, since the page now has more live regions:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Next dev wrote an AGENTS.md; I'll make sure that doesn't get committed.
+  Running a few scenes now:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The sticky bar overlaps rows D and E in the full-page capture and the dev
+  badge shows, so final shots should come from the production build. Next I'm
+  checking the Arabic and other scenes. · summary
+
+  Read 3 files (ctrl+o to expand)
+
+● The screenshot runner now captures a viewport as tall as the page so the
+  sticky bar sits below the map, and moves the mouse away to clear the hover
+  border on B-6-3; the bar also gets a solid background. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Two more fixes: a notice widens a section's column, so it has to be bound to
+  the grid width, and the faded seats in the Arabic offer shot will switch state
+  instantly instead. · summary
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-06/apps/web/src/client
+      && python - <<'EOF'
+      import io…)
+  ⎿  ✓ en-01-name.png
+     ✓ en-02-seat-map.png
+     ✓ en-03-selection.png
+     … +27 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated docs\ASSUMPTIONS.md +20
+      258  | `EVENT_NOT_FOUND` | 404 | every `/events/:eventId/...` endpo
+           int | No event has this id. An id that is not a UUID is not fo
+           und either, not `INVALID_REQUEST`. |
+      259  | `NOT_FOUND` | 404 | any | No endpoint has this method and pa
+           th. |
+      260  | `INTERNAL_ERROR` | 500 | any | An unexpected failure on the 
+           server. The message says nothing about the cause; the server l
+           ogs it. |
+      261 +                                                              
+      262 +---                                                           
+      263 +                                                              
+      264 +## 6. The load script                                         
+      265 +                                                              
+      266 +### 6.1 All 1,000 users start within the first 5 seconds      
+      267 +                                                              
+      268 +**Task says:** 1,000 simulated users start within the same min
+          +ute.                                                          
+      269 +                                                              
+      270 +**Decision:** By default every user starts at a random moment 
+          +within the first 5 seconds of the run: a sales-opening burst, 
+          +still within the same minute. `pnpm load --window <seconds>` s
+          +preads them over a longer window (up to 60), and the output pr
+          +ints the window used (owner, 2026-12-15).                     
+      271 +                                                              
+      272 +**Why:** The brief's situation is many people trying to get th
+          +e same seats at the same moment. Spread over 60 seconds, the 5
+          +00 seats sell gradually and few requests ever race; a burst is
+          + the case that tests R1 and the response times.               
+      273 +                                                              
+      274 +### 6.2 A user who sees fewer free seats than they wanted take
+          +s what is left                                                
+      275 +                                                              
+      276 +**Task says:** Each user tries to hold 1 to 4 random free seat
+          +s.                                                            
+      277 +                                                              
+      278 +**Decision:** A user who sees fewer free seats than the count 
+          +they drew picks randomly from the free seats they saw, up to t
+          +hat count. Only a user who sees no free seat at all sends no h
+          +old; the report counts them as "found the event sold out" (own
+          +er, 2026-12-15).                                              
+      279 +                                                              
+      280 +**Why:** A real buyer facing an almost sold-out map takes the 
+          +seats that are left rather than giving up. Skipping them would
+          + hide the last, most contended seats from the test.           
+  ⎿  Created docs\decisions\load-scenario.md +8
+      1 +# The load scenario: a burst, and buyers who take what is left  
+      2 +                                                                
+      3 +`pnpm load` (`tests/load/run.ts`) runs the brief's scenario with
+        + two choices the brief leaves open (ASSUMPTIONS 6.1, 6.2; owner,
+        + 2026-12-15):                                                   
+      4 +                                                                
+      5 +- **Start window:** every user starts at a random moment within 
+        +the first 5 seconds by default. `--window <seconds>` (0 to 60) s
+        +preads them out; the report prints the window used.             
+      6 +- **Too few free seats:** a user draws 1 to 4 seats, then picks 
+        +randomly from the free seats it saw, up to that count. Only a us
+        +er that sees no free seat sends no hold, counted as "found the e
+        +vent sold out".                                                 
+      7 +                                                                
+      8 +**Why:** the brief's situation is a sales opening, many people a
+        +fter the same seats at once. A 60-second spread gave 3 to 6 cont
+        +ended holds per run and let about 600 users give up early, so it
+        + did not test R1 under contention.                              
+  ⎿  Updated docs\load-results.md +13 -13
+       1  # Load results
+       2  
+       3 -Run on 2026-12-15T18:27:30.231Z against http://localhost:8580 (
+         -nginx in front of both API instances).                         
+       3 +Run on 2026-12-15T18:36:11.298Z against http://localhost:8580 (
+         +nginx in front of both API instances).                         
+       4  
+       5  The script **reset the data before the run**: it deleted every 
+          hold, booking, waitlist entry
+       6  and idempotency record, cleared the rate limits and resumed the
+           workers. Every seat started free.
+       7  
+       8 -- Seed: `834857642` (repeat the random choices with `pnpm load 
+         ---seed 834857642`; the races between users still differ)       
+       9 -- Users: 1000, each with its own id, starting at random moments
+         - within 60 s                                                   
+      10 -- Requests answered per API instance: api-2 790, api-1 790     
+       8 +- Seed: `193709120` (repeat the random choices with `pnpm load 
+         +--seed 193709120`; the races between users still differ)       
+       9 +- Users: 1000, each with its own id, starting at random moments
+         + within a window of 5 s (`--window`)                           
+      10 +- Requests answered per API instance: api-2 783, api-1 782     
+      11  
+      12  ## Result
+      13  
+     ...
+      15  | --- | --- |
+      16  | Seats booked (database) | **500** of 500 (216 bookings by 216
+           users) |
+      17  | Double bookings found (database) | **0** |
+      18 -| Failed requests | 148 of 1580: 0 real faults, 0 unexpected, t
+         -he rest expected |                                             
+      19 -| 95th percentile response time | **11 ms** over all 1580 reque
+         -sts |                                                          
+      20 -| Total run time | **60.0 s** |                                
+      21 -| Users who found too few free seats to try | 636 |            
+      18 +| Failed requests | 133 of 1565: 0 real faults, 0 unexpected, t
+         +he rest expected |                                             
+      19 +| 95th percentile response time | **14 ms** over all 1565 reque
+         +sts |                                                          
+      20 +| Total run time | **5.0 s** |                                 
+      21 +| Users who found the event sold out (no free seat, no hold sen
+         +t) | 651 |                                                     
+      22  
+      23  Double bookings are counted by SQL on the rows, not from the re
+          sponses: every seat with more
+      24  than one live claim (a confirmed hold, or an active hold before
+           its expiry).
+     ...
+      27  
+      28  | Code | Requests | Meaning |
+      29  | --- | ---: | --- |
+      30 -| SEAT_GAP | 145 | expected: a booking rule working as designed
+         - |                                                             
+      31 -| SEAT_UNAVAILABLE | 3 | expected: a booking rule working as de
+         -signed |                                                       
+      30 +| SEAT_GAP | 104 | expected: a booking rule working as designed
+         + |                                                             
+      31 +| SEAT_UNAVAILABLE | 29 | expected: a booking rule working as d
+         +esigned |                                                      
+      32  
+      33  SEAT_UNAVAILABLE: another user took a seat first (R1, R3). SEAT
+          _GAP: the selection would leave
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated tests\load\run.ts +15 -8
+      13  import { connectWorkers } from '../support/workers.ts';
+      14  
+      15  // The brief's load scenario (section 7): 1,000 users start wit
+          hin one minute; each holds 1 to 4
+      16 -// random free seats and confirms if the hold succeeds. Usage: 
+         -pnpm load [--seed <n>]                                         
+      16 +// random free seats and confirms if the hold succeeds. Usage: 
+         +pnpm load [--seed <n>] [--window <s>]                          
+      17  
+      18  const USERS = 1000;
+      19 -const START_WINDOW_MS = 60_000;                                
+      19 +const DEFAULT_WINDOW_SECONDS = 5;                              
+      20  const REQUEST_TIMEOUT_MS = 30_000;
+      21  const RESULTS_FILE = fileURLToPath(new URL('../../docs/load-res
+          ults.md', import.meta.url));
+      22  
+      23  /** Refusals that are the booking rules working as designed und
+          er contention. */
+      24  const EXPECTED = new Set(['SEAT_UNAVAILABLE', 'SEAT_GAP']);
+      25  
+      26 -const { values: args } = parseArgs({ options: { seed: { type: '
+         -string' } } });                                                
+      26 +const { values: args } = parseArgs({                           
+      27 +  options: { seed: { type: 'string' }, window: { type: 'string'
+         + } },                                                          
+      28 +});                                                            
+      29  const seed = args.seed === undefined ? Math.floor(Math.random()
+           * 2 ** 32) : Number(args.seed);
+      30  if (!Number.isInteger(seed) || seed < 0) throw new Error('--see
+          d must be a whole number ≥ 0');
+      31 +// Every user starts at a random moment within this window: a s
+         +ales-opening burst by default.                                 
+      32 +const windowSeconds = Number(args.window ?? DEFAULT_WINDOW_SECO
+         +NDS);                                                          
+      33 +if (!(windowSeconds >= 0 && windowSeconds <= 60))              
+      34 +  throw new Error('--window must be a number of seconds from 0 
+         +to 60');                                                       
+      35  
+      36  /** mulberry32: a small seeded generator, so a seed repeats eve
+          ry random choice. */
+      37  function random(state: number): () => number {
+     ...
+      110  async function user(index: number, eventId: string, runTag: st
+           ring): Promise<void> {
+      111    const next = random(seed + Math.imul(index, 0x9e3779b9));
+      112    const userId = `load-${runTag}-${index}`;
+      107 -  await new Promise((resolve) => setTimeout(resolve, next() * 
+          -START_WINDOW_MS));                                            
+      113 +  await new Promise((resolve) => setTimeout(resolve, next() * 
+          +windowSeconds * 1000));                                       
+      114  
+      115    const seats = await request('GET seats', 'GET', `/events/${e
+           ventId}/seats`, userId);
+      116    if (seats.status !== 200) return;
+     ...
+      118      .parse(seats.body)
+      119      .filter((s) => s.status === 'free')
+      120      .map((s) => s.seatId);
+      115 -  const count = 1 + Math.floor(next() * 4);                   
+     … +23 lines (ctrl+o to expand)
+  ⎿  (timeout 10m)
+
+● All 30 scenes pass. (The docs/ASSUMPTIONS.md change is in the main checkout,
+  not my worktree — someone else's edit; I'll pick it up when I rebase.)
+  Reviewing the shots:
+
+  Read 4 files (ctrl+o to expand)
+
+● The greyed "Join waitlist" button on section C in en-13 was still mid-fade
+  when the screenshot ran, so I'm switching the runner to animations: 'disabled'
+  and doing two more checks. · summary
+
+  Read 2 files (ctrl+o to expand)
+
+● Both the expired and confirmed states look right in both languages. Next I'll
+  check the phone layout and keyboard focus, which the 30 scenes miss, using a
+  throwaway script in the git-ignored tests/screenshots/failed/ folder. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Keyboard works: arrows move between seats, Space selects, Tab leaves the grid
+  for the next section's controls. Now the phone shots:
+
+  Read 3 files (ctrl+o to expand)
+
+● Phone layout, drawer and focus ring all work. Applying the runner fix and
+  cleaning up the dev-server's stray AGENTS.md:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The dev-mode screenshots carry the Next badge, so I'll restore them for now
+  and regenerate from the production image later. Reviewing the page's logic
+  diff before committing:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The logic diff is only the notice place and closing the name dialog. Updating
+  the web README to match the new files:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'm updating the app-rules styling line from "Plain styling" to allow Tailwind
+  and shadcn/ui as a separate commit, and I'll flag that change in my report
+  along with a decision record. · summary
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the full verification. Stopping the dev server, rebuilding the production
+  web image, and running pnpm check meanwhile:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-06 && pnpm check 2>&1 |
+      tail -25)
+  ⎿  apps/migrate typecheck: Done
+     packages/database typecheck: Done
+     packages/events typecheck: Done
+     … +22 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  2 files changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     2026-12-15-213952-task-05-load-script.txt (deleted)
+     docs\ai-sessions\2026-12-15-213952-task-05-load-script.txt
+  ⎿  (timeout 10m)
+
+● The tests package has no DOM types, so document in my page.evaluate fails
+  typecheck (and the throwaway probe too). Using Playwright's string form and
+  deleting the probe:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● That landed as a fixup! commit; I'll give it a proper message instead (local
+  task branch, nothing pushed):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The dev server I started still holds port 3600, which the web container needs.
+  Stopping it:
+
+● Stop Task
+  ⎿  cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-06/apps/web &&
+     PUBLIC_API_URL=http://localhost:8680
+     API_INTERNAL_URL=http://localhost:8680 npx next dev --port… · stopped
+
+● Waiting for the stack rebuild to finish.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Background command "Rebuild and restart this worktree's stack" completed (exit
+  code 0)
+
+● The build succeeded (Tailwind's native binaries work in the image); only the
+  web container failed to bind because the dev server still held the port.
+  Starting it now:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stopping the task left the Next dev server's child process (PID 40680)
+  running. Confirming it's mine before ending it:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The production stack is up. Running the integration tests, then the
+  screenshots (they share the database, so one after the other):
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● 138 tests and all 30 scenes pass against the production image. Now I'll look
+  at every one of the 30 screenshots, as the task asks.
+
+  Read 12 files (ctrl+o to expand)
+
+● Seats A-3-3 and A-3-4 are now held by bob but still appear as ordinary
+  selections because "selected" overrides their status, a flaw the old page
+  shared. I'll fix that once I've reviewed the rest. · summary
+
+  Read 11 files (ctrl+o to expand)
+
+● Arabic and English review done for most items; the selected-but-taken seat now
+  shows its real status with an accent ring, and you can still click it to
+  deselect. Remaining Arabic items (05, 09) come after regeneration. · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● All 30 pass. Checking the two scenes the fix touches, and the Arabic ones I
+  haven't reviewed in their final form:
+
+  Read 8 files (ctrl+o to expand)
+
+● In ar-09 the "1" in section D's count select looks red; let me zoom in to see
+  if that's real:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The ClearType colour fringing on the black glyph is a headless-Chromium
+  rendering artifact, not a red style, and all 30 are reviewed. I'm committing
+  them, then checking whether Task 04 has reached main. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Task 05 is merged but Task 04 isn't yet. I'm rebasing onto main and checking
+  whether Task 04's live.ts exposes a connection state for the indicator. 
+  · summary
+
+  Rebased onto main (ctrl+o to expand)
+
+● Task 04 has no commits yet; let me peek at its working copy (read-only) to see
+  where live.ts is heading:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Task 04 will touch the same files as this branch, so I'm waiting for it to
+  land on main before resolving conflicts and switching the connection indicator
+  to its real stream status. Setting up a watch for that now. · summary
+● A single "tell me when" event, so a background loop that exits when Task 04's
+  merge appears on main:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While waiting: main moved (Task 05) since my last run, so I'll rerun the
+  checks and tests on the rebased branch.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Everything on my side is done and verified. Only the merge is left, and you
+  said it has to wait for Task 04. A background watch will wake me when Task 04
+  lands on main. Then I'll rebase, resolve the conflicts I expect in
+  BookingPage.tsx, the i18n files and the screenshots, rerun everything, and
+  merge with --no-ff and push.
+
+  Status so far (branch task/06-ui-polish in ../esb-06, stack slot 6, rebased
+  onto the current main with Task 05):
+  - pnpm check passes.
+  - pnpm test: 141 of 141 pass.
+  - pnpm screenshots: 30 of 30 pass, taken from the production image.
+
+  Before and after (old versions are in main's history; new ones are on the
+  branch):
+  - Seat map with a hold: docs/screenshots/en-02-seat-map.png
+  - Gap error with its alternatives, Arabic:
+    docs/screenshots/ar-11-error-seat-gap.png
+  - Waitlist offer: docs/screenshots/en-15-offer.png and ar-15-offer.png
+  - Section full, join the waitlist:
+    docs/screenshots/en-13-error-seat-unavailable-waitlist.png
+
+  Components added (shadcn/ui, Radix base, RTL on): button, card, badge, input,
+  label, alert, sheet, dialog, skeleton, native-select. Plus Tailwind CSS v4,
+  and lucide-react icons, which are bundled into the page, not fetched. The
+  system fonts replace the Geist web font that shadcn's setup added.
+
+  Changes beyond the page's look:
+  - A project rule changed: app-rules said "Plain styling", which conflicts with
+    this task. I updated it in its own commit and added
+    docs/decisions/web-ui.md.
+  - Each notice now records where it shows (the action bar, the offer banner, a
+    section's header, or My tickets). No API call or rule changed.
+  - Held and booked seats are now aria-disabled instead of disabled. The
+    keyboard can reach them and hear their state; clicking them still does
+    nothing.
+  - A selected seat that someone else then takes now shows its real status,
+    ringed as still selected. The old page kept showing it as a normal
+    selection, so it looked free.
+  - Screenshot runner: the confirmed and cancelled scenes now wait for their own
+    notice instead of any status message, which is stricter. Before each shot
+    the window grows to the page's height, the mouse moves away and button
+    transitions finish.
+
+  What I saw in the screenshots:
+  - Nothing is broken.
+  - A notice under a section's header pushes that section's seats down, so its
+    rows no longer line up with the section beside it until the notice goes.
+  - An info notice stays until the next action. In the offer shot, "You joined
+    the waitlist for section D" still shows next to the offer. The old page did
+    the same.
+  - The faint orange and blue edges on some digits are Windows font smoothing in
+    the screenshots, not a colour in the page.
+  - I also checked a phone width (the drawer works, the map stays usable) and
+    the keyboard (arrow keys, Space, the focus ring) with a throwaway script.
+    Neither is in the 30 screenshots.
+
+  Questions:
+  1. Join waitlist on every section. Your design puts it on a full section's
+     header. I show it on every section, highlighted when the section is full,
+     because hiding it would change what the page does and the "seats available"
+     error scene clicks it on a section with free seats. Is that what you want?
+  2. The connection indicator. It currently shows "Live" while the seat map
+     keeps refreshing. Task 04's work in progress has a real connection status
+     (LiveStatus), so I plan to switch the indicator to it when I rebase. If
+     Task 04 brings its own status labels, I'll use those and drop mine. Is that
+     right?
+  3. shadcn's agent skill. The shadcn docs list one (pnpm dlx skills add 
+     shadcn/ui), but I didn't install it because it would add files to the
+     repo's skills. Tailwind has none that I found.
+
+✻ Sautéed for 24m 3s · done 9:47 PM
+
+❯ Answers:                                                                      
+  1. Keep Join waitlist on every section, highlighted on a full one. The        
+  SEATS_AVAILABLE error explains the rest.                                      
+  2. Yes: switch the indicator to Task 04's real connection status and use its  
+  labels. Drop yours.                                                           
+  3. Skip the shadcn skill.                                                     
+                                                                                
+  Fix the two issues you found, as part of this task:                           
+  - A notice for a section must never shift that section's seats. Show it       
+  without changing the grid's height (for example in the action bar, or in a    
+  space reserved for it), so rows always line up across sections.               
+  - A notice must disappear when the state it describes is no longer true. When 
+  an offer arrives, "You joined the waitlist" goes away. Info notices also      
+  fade after a few seconds. Errors stay until the next action.                  
+                                                                                
+  Retake the affected screenshots, check them yourself, then continue as        
+  planned: wait for Task 04, rebase, rerun everything, merge without squashing, 
+  and push.                                                                     
+
+● Clear. Plan:
+
+  1. Section notices move to the action bar. That's the one place that never
+     shifts the grid. An error there starts with a "Section A" badge so "this
+     section" stays unambiguous.
+  2. Notices that describe state clear when the state changes. "You joined the
+     waitlist" clears when an offer arrives. "You are on the waitlist" /
+     "already on the waitlist" clear once you're no longer waiting. "You already
+     hold seats" clears once the hold is gone.
+  3. Info notices fade after about 5 seconds. The fade is a state-driven
+     transition rather than a CSS keyframe animation, because the screenshot
+     runner's animations: 'disabled' would fast-forward a keyframe fade to
+     invisible. Errors stay until the next action.
+
+  Read 1 file (ctrl+o to expand)
+
+● Background command "Wait until Task 04 is merged into main" completed (exit
+  code 0)
+
+● Task 04 just landed on main. Since it changes BookingPage.tsx too, I'll rebase
+  first and build the notice fixes on top of the merged code.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Task 04 adds a live.reconnecting label and a three-state LiveStatus, which
+  will conflict with my label work across several files. I'm rebasing now. 
+  · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Keep both sides; for the lockfile, CLAUDE.md says take the incoming one and
+  run pnpm install:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The i18n commit applied cleanly, which means en.ts/ar.ts now likely have two
+  live keys; I'll fix that. Now BookingPage.tsx:
+
+  Ran 7 shell commands (ctrl+o to expand)
+  ⎿  Referenced file ..\esb-06\apps\web\src\client\NoticeBox.tsx
+  ⎿  Referenced file ..\esb-06\apps\web\src\client\NameForm.tsx
+  ⎿  Referenced file ..\esb-06\apps\web\src\app\layout.tsx
+  ⎿  Referenced file ..\esb-06\apps\web\src\app\globals.css
+  ⎿  Referenced file docs\ASSUMPTIONS.md
+  ⎿  Referenced file 
+     ..\..\..\.claude\projects\C--Users-mohamadaljeiawi-Desktop-projects-event-s
+     eat-booking\efad3b04-815c-412f-84e1-cb4830f8402e\tool-results\b26fxnjhu.txt
+
+● Resolving the rebase conflict in the page component now: merging Task 04's
+  live-update logic into the restyled page.
+
+● Update(~\Desktop\projects\esb-06\apps\web\src\client\BookingPage.tsx)
+  ⎿  Added 7 lines, removed 1 line
+      66    const [counts, setCounts] = useState<Record<string, number>>(
+          {});
+      67    const [nameOpen, setNameOpen] = useState(false);
+      68    const [ticketsOpen, setTicketsOpen] = useState(false);
+      69 -  const inFlight = useRef(false);                              
+      69 +  const [live, setLive] = useState<LiveStatus>('connecting');  
+      70 +  // The full read running now, for one name. `late`: seat chan
+         +ges pushed while it runs, applied on                           
+      71 +  // top of it, since the read may predate them.               
+      72 +  const reading = useRef<{ api: Api; again: boolean; late: Live
+         +SeatChange[] }>(undefined);                                    
+      73 +  const readRetry = useRef<ReturnType<typeof setTimeout>>(undef
+         +ined);                                                         
+      74 +  const meReads = useRef(0);                                   
+      75 +  const meNow = useRef<MeResponse | undefined>(undefined);     
+      76    const lastHold = useRef<MeResponse['activeHold']>(null);
+      77    const endedHere = useRef(new Set<string>());
+      78  
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● The page compiles except for the duplicate live labels, which I'll remove from
+  the i18n commit next. Continuing the rebase.
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Still rebasing: the "page height without DOM types" commit is already folded
+  into the shared screenshot helper, so I'm skipping it.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Rebase done. Now removing my duplicate live labels from the i18n commit
+  itself, so every commit compiles.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Rebase is clean. Now the two requested fixes: section notices out of the grid,
+  and stale/fading notices.
+
+  Read 2 files, ran 4 shell commands (ctrl+o to expand)
+
+● Now writing the notice changes.
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now SeatMap (drop the in-section notice) and BookingPage (route, clear and
+  fade).
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Typecheck and lint are clean. Checking which screenshot scenes look for
+  notices inside a section.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Fast checks pass. Rebuilding this worktree's stack (slot 6) with Task 04
+  included.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● All 149 integration tests pass. Taking the screenshots now.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 32 scenes pass. Now looking at the screenshots myself, starting with the
+  ones these fixes touch.
+
+  Read 2 files (ctrl+o to expand)
+
+● Both look right: the error sits in the action bar with a "Section A" badge,
+  the rows line up, and the "joined" notice is gone once the offer arrives.
+  Checking the rest.
+
+  Read 24 files (ctrl+o to expand)
+
+● I've checked 24 of the 34 screenshots so far and all look right. Viewing the
+  last few, then committing.
+
+  Read 8 files (ctrl+o to expand)
+
+● I've looked at all 34 screenshots and found nothing wrong. Updating the docs
+  that describe notices and the indicator, then committing.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Committing in small steps.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All checks passed on the current commits. Checking whether main moved before
+  merging.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● main moved. Checking what landed.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Only docs and a skill file changed. Rebasing and rerunning the checks and
+  tests.
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-06 && git rebase main
+      2>&1 | tail -1 && pnpm check > /tmp/check.log 2>&1; echo "check exit $?";
+      pnpm test 2>&1…)
+  ⎿  Rebasing (1/12)Rebasing (2/12)Rebasing (3/12)Rebasing (4/12)Rebasing (
+     5/12)Rebasing (6/12)Rebasing (7/12)Rebasing (8/12)Rebasing (9/12)Rebas
+     ing (10/12)Rebasing (11/12)Rebasing (12/12)Successfully rebased and up
+     … +5 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     docs\ai-sessions\2026-12-15-220413-task-04-live-seat-updates-by-server
+     -push.txt
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 10m)
+
+● Bash(git fetch -q origin && test "$(git rev-parse main)" = "$(git rev-parse
+      origin/main)" && git merge --no-ff task/06-ui-polish -m "Merge task 06:
+      the page restyled…)
+  ⎿   create mode 100644 apps/web/src/components/ui/skeleton.tsx
+      create mode 100644 docs/decisions/web-ui.md
+     To https://github.com/mohamad-aljeiawi/event-seat-booking.git
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated .claude\skills\app-rules\SKILL.md +2 -1
+  ⎿  Updated apps\web\README.md +3 -1
+  ⎿  Created apps\web\components.json +25
+  ⎿  Updated apps\web\package.json +10 -1
+  ⎿  Created apps\web\postcss.config.mjs +7
+  ⎿  … +66 files changed
+     apps\web\src\app\globals.css
+     apps\web\src\app\layout.tsx
+     apps\web\src\client\ActionBar.tsx
+     +63 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● Task 06 is merged into main without squashing (dadb08e) and pushed. Task 04
+  was already on main. main moved once more while I was finishing (docs and a
+  skill file only), so I rebased again and reran everything.
+
+  Checks: pnpm check passes, pnpm test passes (149 of 149) on this worktree's
+  own stack, and pnpm screenshots passes all 32 scenes in English and Arabic. I
+  looked at all 34 images (the 32 scenes plus the two "second page" shots from
+  Task 04's live-update scene) and found nothing that looks wrong.
+
+  Your two fixes:
+  - Section notices no longer move the seats. When Join waitlist on a section
+    gets an answer, it now shows in the bottom action bar, with a "Section A"
+    badge in front of an error. The sections' rows always line up.
+  - A notice goes when it stops being true:
+    - When an offer arrives, "You joined the waitlist" disappears.
+    - "You already hold seats" goes when the hold ends.
+    - "You are on the waitlist" and "already on the waitlist" go when you're no
+      longer waiting.
+    - Info notices fade out after 5 seconds.
+    - Errors stay until your next action, which clears them.
+  - Two screenshot scenes now check this: the "Section A" badge in the action
+    bar, and the "joined" notice disappearing when the offer arrives. Every
+    other scene checks the same things as before.
+
+  Connection indicator: it now uses Task 04's real connection status, and my
+  labels are gone. Task 04 only has a label for "Live updates were interrupted.
+  Reconnecting…", so the indicator is a dot: blue when live, grey while
+  connecting, and a pulsing amber dot with that text while reconnecting. This
+  replaces Task 04's separate reconnecting line above the map. When everything
+  is fine, screen readers hear nothing, because there is no "live" label to
+  read.
+
+  Before and after (the old images are in git at bcefcc6; for example, git show 
+  bcefcc6:docs/screenshots/en-02-seat-map.png > before.png):
+  - Seat map: docs/screenshots/en-02-seat-map.png,
+    docs/screenshots/ar-02-seat-map.png
+  - Holding seats: docs/screenshots/en-08-hold.png
+  - Section error in the action bar:
+    docs/screenshots/en-06-error-seats-available.png,
+    docs/screenshots/ar-06-error-seats-available.png
+  - Waitlist offer: docs/screenshots/en-15-offer.png
+  - Live update: docs/screenshots/en-16-live-update.png
+
+  Components added (shadcn/ui): button, card, badge, input, label, alert, sheet,
+  dialog, skeleton, native-select. Dialog and Sheet take a translated close
+  label instead of a hard-coded "Close".
+
+  Changes to the history and rules:
+  - During the rebase I removed my duplicate live labels from the translations
+    commit itself, so every commit still compiles.
+  - My separate "read the page's height" commit was dropped, because a shared
+    screenshot helper now does that job.
+  - The app-rules skill now says the page uses Tailwind CSS and shadcn/ui. That
+    change is its own commit.
+
+  The isolated stack for this worktree (slot 6: web on port 3600, API on 8680)
+  is still running so you can look at the page. docker compose down -v in esb-06
+  stops it.
+
+✻ Baked for 12m 23s · done 10:04 PM

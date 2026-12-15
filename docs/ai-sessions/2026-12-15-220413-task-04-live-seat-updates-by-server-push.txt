@@ -1,0 +1,1109 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with high
+     effort
+
+❯ Task 04: Live seat updates by server push                                     
+                                                                                
+  Context                                                                       
+                                                                                
+  Read CLAUDE.md, docs/TASK.md, docs/ASSUMPTIONS.md (section 4 above all), the  
+  decisions folder and the skills first. Today the page refreshes the seat map  
+  with a temporary 1-second poll in apps/web live.ts. We decided on server push 
+  so the design scales: the cost should grow with the number of seat changes,   
+  not with the number of viewers times the poll rate.                           
+                                                                                
+  Another agent works in parallel on the load script (Task 05). It touches only 
+  the load script.                                                              
+                                                                                
+  Working in parallel                                                           
+                                                                                
+  - Work in your own git worktree, on branch task/04-live-updates, created from 
+  the latest main. Run your own isolated stack as described in CLAUDE.md.       
+  - When done: rebase on main, rerun the checks, the tests and the screenshots, 
+  merge to main without squashing, and push.                                    
+                                                                                
+  What "done" looks like                                                        
+                                                                                
+  - The page receives seat changes from the server and updates the map within 2 
+  seconds, with no polling.                                                     
+  - A change made through either API instance, or by either worker (expiry,     
+  release, offer), reaches pages connected to either API instance. Use Redis to 
+  carry changes between processes.                                              
+  - Every viewer sees correct statuses for themselves, including mine.          
+  - A user's own events arrive the same way: a waitlist offer appears on the    
+  page within 2 seconds of the worker creating it, with its countdown.          
+  - Every request still carries X-User-Id, as the brief requires. Note that the 
+  browser's built-in EventSource cannot send custom headers. Choose a           
+  transport that respects the rule, and record the choice and the reason in the 
+  decisions folder and in ASSUMPTIONS.md section 4.                             
+  - The stream works through nginx: no buffering, no idle timeout that cuts it. 
+  - Reconnect: when the connection drops, the page reconnects on its own and    
+  re-reads the full seat map once, so no change is ever missed. While           
+  disconnected, the page shows that it is reconnecting.                         
+  - The 1-second poll is gone. live.ts is the only page file that changes for   
+  this.                                                                         
+                                                                                
+  Tests                                                                         
+                                                                                
+  Integration tests against the real stack:                                     
+  - a page-like client connected to one API instance receives a hold made       
+  through the other instance within 2 seconds;                                  
+  - it receives a release made by a worker after an expiry or a cancel within 2 
+  seconds;                                                                      
+  - a waitlist user receives their offer within 2 seconds;                      
+  - after a dropped connection, the client recovers the current state.          
+                                                                                
+  Rerun pnpm screenshots, and add a scene that shows a seat changing on one     
+  page after a hold made from a second page.                                    
+                                                                                
+  Report back                                                                   
+                                                                                
+  - The transport you chose and why, and how X-User-Id is carried.              
+  - What breaks first at 200,000 viewers with this design, and what you would   
+  change. DESIGN.md will use this.                                              
+  - Test output.                                                                
+  - Anything unclear. Ask, don't guess.                                         
+
+● I'll start by reading the project docs, decisions and skills.
+
+  Read 2 files, ran 3 shell commands (ctrl+o to expand)
+
+● Now the code layout.
+
+  Searched for 1 pattern, read 7 files, ran 2 shell commands (ctrl+o to expand)
+
+● I've reviewed the brief, the decision records and the code on the live path,
+  and one requirement in the task contradicts another, so I'm checking with you
+  before I build anything. · summary
+
+● Answered Claude's questions:
+  ⎿  · Task 04 says "live.ts is the only page file that changes". But today the 
+     page's only hook into live.ts is `onChange: () => void`, which re-reads all
+     500 seats plus /me. Kept as it is, every push would make every viewer 
+     re-read the full map, so cost = viewers × changes, which defeats the reason
+     for push. Also, live.ts can't render the required "reconnecting" notice on
+     its own. How should I handle the page? → live.ts + small wiring 
+     (Recommended)
+
+● Going with live.ts plus a few wiring lines in BookingPage. Next I'm reading
+  the remaining data files I'll touch: holds, release, waitlist and the
+  screenshot script.
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Now I'll set up the worktree and its own stack.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Slots 5 and 6 are taken, so I'll use slot 4.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● I've settled the design: a live SSE stream over fetch, Redis change events,
+  per-viewer seat mapping on the server, and a shared reconnecting client. I'm
+  writing the contract first. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the contract file, string-based so contracts needs no DOM types.
+
+● Write(~\Desktop\projects\esb-04\packages\contracts\src\live.ts)
+  ⎿  Wrote 86 lines to
+     ~\Desktop\projects\esb-04\packages\contracts\src\live.ts
+       1 import { z } from 'zod';
+       2 
+       3 import { seatSchema, sectionSchema } from './events.ts';
+       4 
+       5 /**
+       6  * `GET /events/:eventId/live`: a `text/event-stream` of what ch
+         anged, as the viewer named in
+       7  * X-User-Id sees it. An addition (ASSUMPTIONS 4, docs/decisions
+         /live-updates.md).
+       8  */
+     … +78 lines (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-04\packages\contracts\src\index.ts)
+  ⎿  Added 9 lines
+      40    type CreateHoldResponse,
+      41    type HoldStatus,
+      42  } from './holds.ts';
+      43 +export {                                                       
+      44 +  encodeLiveMessage,                                           
+      45 +  LIVE_HEARTBEAT,                                              
+      46 +  LIVE_HEARTBEAT_MS,                                           
+      47 +  LiveDecoder,                                                 
+      48 +  liveSeatChangeSchema,                                        
+      49 +  type LiveMessage,                                            
+      50 +  type LiveSeatChange,                                         
+      51 +} from './live.ts';                                            
+      52  export { activeHoldSchema, bookingSchema, meResponseSchema, typ
+          e MeResponse } from './me.ts';
+      53  export {
+      54    joinWaitlistRequestSchema,
+
+● Update(~\Desktop\projects\esb-04\packages\contracts\README.md)
+  ⎿  Added 1 line
+      11  - `waitlist.ts`: `POST /events/:eventId/waitlist`.
+      12  - `me.ts`: `GET /me`.
+      13  - `health.ts`: `GET /health`.
+      14 +- `live.ts`: `GET /events/:eventId/live`, the live stream (an a
+         +ddition, ASSUMPTIONS 4): its messages (`sync`, `seats`, `me`, `
+         +queue`), `encodeLiveMessage` for the server, `LiveDecoder` for 
+         +a client, `LIVE_HEARTBEAT_MS`.                                 
+      15  
+      16  A schema here checks shape only. Whether a seat exists, is free
+          , or may be held is decided on the server.
+
+● Now @app/changes, the layer-3 publish contract that holds, waitlist and
+  release all call after they commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\changes\package.json)
+  ⎿  Wrote 22 lines to
+     ~\Desktop\projects\esb-04\packages\changes\package.json
+       1 {
+       2   "name": "@app/changes",
+       3   "private": true,
+       4   "type": "module",
+       5   "app": {
+       6     "layer": 3,
+       7     "runtime": "server"
+       8   },
+       9   "exports": {
+      10     ".": "./src/index.ts"
+     … +12 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\changes\src\index.ts)
+  ⎿  Wrote 55 lines to
+     ~\Desktop\projects\esb-04\packages\changes\src\index.ts
+       1 import type { Redis } from 'ioredis';
+       2 import { z } from 'zod';
+       3 
+       4 /**
+       5  * What a committed transaction changed, carried to every API in
+         stance through Redis
+       6  * (docs/decisions/live-updates.md). It names what to look at, n
+         ever a state: each instance reads
+       7  * the seats again from `seat_states` after the message arrives,
+          so a late or reordered message
+     … +48 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\changes\README.md)
+  ⎿  Wrote 9 lines to ~\Desktop\projects\esb-04\packages\changes\README.md
+      1 # @app/changes
+      2 
+      3 The hand-off from a committed change to the live stream: every pr
+        ocess that changes seats, holds or waitlist entries (both API ins
+        tances, both workers) publishes what it changed on one Redis chan
+        nel, and every API instance hears it (`docs/decisions/live-update
+        s.md`).
+      4 
+      5 Surface:
+      6 
+     … +3 lines (ctrl+o to expand)
+
+● Next, readSeats in @app/seats, so the hub re-reads only the changed seats from
+  seat_states.
+
+● Update(~\Desktop\projects\esb-04\packages\seats\src\data.ts)
+  ⎿  Added 17 lines
+      55      .execute();
+      56  }
+      57  
+      58 +export function selectStatesByLabel(                           
+      59 +  db: Db,                                                      
+      60 +  eventId: string,                                             
+      61 +  labels: readonly string[],                                   
+      62 +): Promise<SeatStateRow[]> {                                   
+      63 +  if (labels.length === 0) return Promise.resolve([]);         
+      64 +  return db                                                    
+      65 +    .selectFrom('seat_states')                                 
+      66 +    .where('event_id', '=', eventId)                           
+      67 +    .where('label', 'in', labels)                              
+      68 +    .select(STATE_COLUMNS)                                     
+      69 +    .orderBy('section')                                        
+      70 +    .orderBy('row_no')                                         
+      71 +    .orderBy('seat_no')                                        
+      72 +    .execute();                                                
+      73 +}                                                              
+      74 +                                                               
+      75  export function selectSectionStates(
+      76    db: Db,
+      77    eventId: string,
+
+● Update(~\Desktop\projects\esb-04\packages\seats\src\index.ts)
+  ⎿  Added 9 lines
+      47    }));
+      48  }
+      49  
+      50 +/** These seats of the event, unlocked (`B-4-7`; an id the even
+         +t does not have is skipped). */                                
+      51 +export async function readSeats(                               
+      52 +  db: Db,                                                      
+      53 +  eventId: string,                                             
+      54 +  seatIds: readonly string[],                                  
+      55 +): Promise<SeatRecord[]> {                                     
+      56 +  return (await selectStatesByLabel(db, eventId, seatIds)).map(
+         +toRecord);                                                     
+      57 +}                                                              
+      58 +                                                               
+      59  /** Every seat of one section, unlocked: for an offer's search 
+          and counts. */
+      60  export async function readSection(db: Db, eventId: string, sect
+          ion: string): Promise<SeatRecord[]> {
+      61    return (await selectSectionStates(db, eventId, section)).map(
+          toRecord);
+● Update(~\Desktop\projects\esb-04\packages\seats\src\index.ts)
+  ⎿  Added 1 line
+      19    selectSectionStates,
+      20    selectStaleActiveHold,
+      21    selectStates,
+      22 +  selectStatesByLabel,                                         
+      23    type SeatStateRow,
+      24  } from './data.ts';
+      25  
+
+● Update(~\Desktop\projects\esb-04\packages\seats\README.md)
+  ⎿  Added 1 line
+       6  
+       7  - `seatMap(db, eventId, viewerId)`: `GET /events/:eventId/seats
+          `, from the `seat_states` view; the viewer mapping is `toApi.se
+          atStatus` in `@app/database`.
+       8  - `readSection(db, eventId, section)`: a section's seats, unloc
+          ked (an offer's search, counts).
+       9 +- `readSeats(db, eventId, seatIds)`: these seats, unlocked (the
+         + live stream reads what changed).                              
+      10  - `lockUser(tx, userId)`: the per-user lock, taken first by eve
+          ry transaction that checks or changes a user's holds or waitlis
+          t entries (`docs/decisions/per-user-lock.md`).
+      11  - `lockSeats(tx, eventId, { rowsOf } | { sections })`, `lockSea
+          tsOfHold(tx, holdId)`: lock seats in id order, then read their 
+          state. Every write to `hold_seats` happens with its seats locke
+          d this way.
+      12  - `openHold(tx, { eventId, userId, seats, waitlistEntryId? })`:
+           the one way a hold begins (a user's hold and an offer). Takes 
+          over the claims of ended holds, expires the user's own hold the
+           clock has passed, expires `HOLD_TTL_MINUTES` later by the data
+          base clock. Throws `SEAT_UNAVAILABLE` or `ACTIVE_HOLD_EXISTS`.
+
+● Now the hub (@app/live, layer 4). It holds the open streams of one instance,
+  listens on Redis, and fans out.
+
+● Write(~\Desktop\projects\esb-04\packages\live\package.json)
+  ⎿  Wrote 25 lines to ~\Desktop\projects\esb-04\packages\live\package.json
+       1 {
+       2   "name": "@app/live",
+       3   "private": true,
+       4   "type": "module",
+       5   "app": {
+       6     "layer": 4,
+       7     "runtime": "server"
+       8   },
+       9   "exports": {
+      10     ".": "./src/index.ts"
+     … +15 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\live\src\index.ts)
+  ⎿  Wrote 184 lines to
+     ~\Desktop\projects\esb-04\packages\live\src\index.ts
+       1 import { CHANGES_CHANNEL, parseChanges, type Changes } from '@ap
+         p/changes';
+       2 import {
+       3   encodeLiveMessage,
+       4   LIVE_HEARTBEAT,
+       5   LIVE_HEARTBEAT_MS,
+       6   type LiveMessage,
+       7 } from '@app/contracts';
+       8 import { toApi, type Db } from '@app/database';
+       9 import { readSeats, type SeatRecord } from '@app/seats';
+     … +175 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\live\README.md)
+  ⎿  Wrote 13 lines to ~\Desktop\projects\esb-04\packages\live\README.md
+      1 # @app/live
+      2 
+      3 The live streams of one API instance (`GET /events/:eventId/live`
+        , `docs/decisions/live-updates.md`): it hears every change on `CH
+        ANGES_CHANNEL` from any process, reads the changed seats again fr
+        om `seat_states`, and writes each viewer the statuses as that vie
+        wer sees them (`mine` included).
+      4 
+      5 Surface:
+      6 
+     … +7 lines (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-04\packages\live\src\index.ts)
+  ⎿  Removed 7 lines
+      80      };
+      81    }
+      82  
+      83 -  /** How many streams are open on this instance. */           
+      84 -  get size(): number {                                         
+      85 -    let count = 0;                                             
+      86 -    for (const set of this.viewers.values()) count += set.size;
+      87 -    return count;                                              
+      88 -  }                                                            
+      89 -                                                               
+      83    /** Ends every stream: on shutdown, so clients move to the ot
+          her instance at once. */
+      84    close(): void {
+      85      clearInterval(this.heartbeat);
+
+● Update(~\Desktop\projects\esb-04\packages\live\README.md)
+  ⎿  Added 1 line, removed 1 line
+       8    - `listen(subscriber)`: subscribes a Redis connection of its 
+          own to `CHANGES_CHANNEL` and starts the heartbeat (`LIVE_HEARTB
+          EAT_MS`). When that connection comes back after a loss, every v
+          iewer gets `sync`.
+       9    - `join(eventId, viewer)`: adds a stream and sends it `sync`;
+           returns the function that removes it. A `Viewer` is `{ userId,
+           write(frame), end() }`; `write` returning false (a client that
+           does not keep up) ends the stream.
+      10    - `close()`: ends every stream, on shutdown.
+      11 -  - `size`: the streams open on this instance.                 
+      11 +  - `receive(message)`: one message from the channel (`listen` 
+         +calls it).                                                     
+      12  
+      13  Seat reads run one at a time and cover every seat named since t
+          he last read, so many changes cost one read per instance, and a
+           viewer's last frame for a seat is never older than the last ch
+          ange announced for it. All SQL is in `@app/seats` (`readSeats`)
+          .
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now publishing from the hold endpoints, after each commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the worker side: runSettleJob announces what a settlement changed,
+  including the owner and each offered user.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the waitlist join and leave.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the API app: the stream controller and the deps wiring for the existing
+  controllers.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\apps\api\src\live\live.streams.ts)
+  ⎿  Wrote 44 lines to
+     ~\Desktop\projects\esb-04\apps\api\src\live\live.streams.ts
+       1 import {
+       2   Inject,
+       3   Injectable,
+       4   Logger,
+       5   type BeforeApplicationShutdown,
+       6   type OnApplicationBootstrap,
+       7 } from '@nestjs/common';
+       8 import type { Db } from '@app/database';
+       9 import { LiveHub } from '@app/live';
+      10 import type { Redis } from 'ioredis';
+     … +34 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\apps\api\src\live\live.controller.ts)
+  ⎿  Wrote 55 lines to
+     ~\Desktop\projects\esb-04\apps\api\src\live\live.controller.ts
+      1 import { Controller, Get, Inject, Param, Req, Res } from '@nestjs
+        /common';
+      2 import { AppError } from '@app/contracts';
+      3 import type { Db } from '@app/database';
+      4 import { findEvent } from '@app/events';
+      5 import type { Request, Response } from 'express';
+      6 
+      7 import { UserId } from '../http/user-id.ts';
+      8 import { DB } from '../tokens.ts';
+      9 import { LiveStreams } from './live.streams.ts';
+     … +46 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\apps\api\src\live\live.module.ts)
+  ⎿  Wrote 7 lines to
+     ~\Desktop\projects\esb-04\apps\api\src\live\live.module.ts
+      1 import { Module } from '@nestjs/common';
+      2 
+      3 import { LiveController } from './live.controller.ts';
+      4 import { LiveStreams } from './live.streams.ts';
+      5 
+      6 @Module({ controllers: [LiveController], providers: [LiveStreams]
+         })
+      7 export class LiveModule {}
+
+● Update(~\Desktop\projects\esb-04\apps\api\src\app.module.ts)
+  ⎿  Added 1 line
+      24          WaitlistModule,
+      25          MeModule,
+      26          HoldsModule,
+      27 +        LiveModule,                                            
+      28        ],
+      29        providers: [
+      30          { provide: APP_GUARD, useClass: UserIdGuard },
+
+● Update(~\Desktop\projects\esb-04\apps\api\src\app.module.ts)
+  ⎿  Added 1 line
+       8  import { HoldsModule } from './holds/holds.module.ts';
+       9  import { ErrorFilter } from './http/error.filter.ts';
+      10  import { UserIdGuard } from './http/user-id.ts';
+      11 +import { LiveModule } from './live/live.module.ts';            
+      12  import type { Clients, Config } from './setup.ts';
+      13  import { WaitlistModule } from './waitlist/waitlist.module.ts';
+      14  
+
+● request.on('close') fires early in recent Node, as soon as a body-less GET has
+  been read. The response's close event is the one that tracks the connection,
+  so I'll switch to it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the client package (@app/live-client, everywhere). Both the page and the
+  tests will use it. First a check of how Next.js picks up workspace packages:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\live-client\package.json)
+  ⎿  Wrote 22 lines to
+     ~\Desktop\projects\esb-04\packages\live-client\package.json
+       1 {
+       2   "name": "@app/live-client",
+       3   "private": true,
+       4   "type": "module",
+       5   "app": {
+       6     "layer": 1,
+       7     "runtime": "everywhere"
+       8   },
+       9   "exports": {
+      10     ".": "./src/index.ts"
+     … +12 lines (ctrl+o to expand)
+● Write(~\Desktop\projects\esb-04\packages\live-client\tsconfig.json)
+  ⎿  Wrote 5 lines to
+     ~\Desktop\projects\esb-04\packages\live-client\tsconfig.json
+      1 {
+      2   "extends": "../../tsconfig.base.json",
+      3   "compilerOptions": { "lib": ["ES2023", "DOM"] },
+      4   "include": ["src"]
+      5 }
+
+● Write(~\Desktop\projects\esb-04\packages\live-client\src\index.ts)
+  ⎿  Wrote 144 lines to
+     ~\Desktop\projects\esb-04\packages\live-client\src\index.ts
+       1 import {
+       2   encodeUserId,
+       3   HEADERS,
+       4   LIVE_HEARTBEAT_MS,
+       5   LiveDecoder,
+       6   type LiveSeatChange,
+       7   type Seat,
+       8 } from '@app/contracts';
+       9 
+      10 /** `connecting` until the first `sync`; `reconnecting` from any
+     … +135 lines (~5 KB) (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\live-client\README.md)
+  ⎿  Wrote 11 lines to
+     ~\Desktop\projects\esb-04\packages\live-client\README.md
+      1 # @app/live-client
+      2 
+      3 The client side of the live stream (`GET /events/:eventId/live`, 
+        `docs/decisions/live-updates.md`), shared by the page and the tes
+        ts so both connect, reconnect and catch up the same way.
+      4 
+      5 Surface:
+      6 
+      7 - `connectLive({ apiUrl, eventId, name }, handlers, { fetch? })`:
+         opens the stream with `fetch` (X-User-Id is a real header: Event
+     … +5 lines (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\packages\live-client\src\live-client.test.ts)
+  ⎿  Wrote 64 lines to
+     ~\Desktop\projects\esb-04\packages\live-client\src\live-client.test.ts
+       1 import { encodeLiveMessage, LIVE_HEARTBEAT, LiveDecoder, type Se
+         at } from '@app/contracts';
+       2 import { describe, expect, it } from 'vitest';
+       3 
+       4 import { applySeatChanges } from './index.ts';
+       5 
+       6 describe('LiveDecoder', () => {
+       7   const frames = [
+       8     encodeLiveMessage({ event: 'sync' }),
+       9     LIVE_HEARTBEAT,
+     … +55 lines (ctrl+o to expand)
+
+● Now the page: live.ts, the agreed BookingPage wiring, and the i18n labels.
+
+● Write(~\Desktop\projects\esb-04\apps\web\src\client\live.ts)
+  ⎿  Couldn't write file
+
+  Read 1 file (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\apps\web\src\client\live.ts)
+  ⎿  Added 7 lines, removed 12 lines
+       1 -/** Where the page's live seat statuses come from. */          
+       2 -export interface LiveSource {                                  
+       3 -  apiUrl: string;                                              
+       4 -  eventId: string;                                             
+       5 -}                                                              
+       1 +import { connectLive, type LiveHandlers, type LiveSource } from
+         + '@app/live-client';                                           
+       2  
+       7 -const POLL_EVERY_MS = 1000;                                    
+       3 +export { applySeatChanges, type LiveStatus } from '@app/live-cl
+         +ient';                                                         
+       4  
+       5  /**
+      10 - * Calls `onChange` whenever seat statuses may have changed, un
+         -til the returned function is                                   
+      11 - * called. For now a 1-second poll, well within the 2-second ru
+         -le; a server push replaces this                                
+      12 - * file alone.                                                 
+       6 + * Keeps the page live by server push (ASSUMPTIONS 4, docs/deci
+         +sions/live-updates.md): the seat                               
+       7 + * changes, the viewer's own events, and a re-read of everythin
+         +g once per (re)connection. No                                  
+       8 + * polling. Returns the function that closes the stream.       
+       9   */
+      14 -export function subscribeToSeatChanges(_source: LiveSource, onC
+         -hange: () => void): () => void {                               
+      15 -  const timer = setInterval(onChange, POLL_EVERY_MS);          
+      16 -  return () => clearInterval(timer);                           
+      10 +export function subscribeToSeatChanges(source: LiveSource, hand
+         +lers: LiveHandlers): () => void {                              
+      11 +  return connectLive(source, handlers);                        
+      12  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Running pnpm check before writing the tests, to catch type and layer problems
+  early.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Checks pass. Building this worktree's stack in the background while I write
+  the integration tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While the stack builds, the test client (tests/support/live.ts). It's a
+  page-like viewer built on the page's own connectLive, with a fetch wrapper
+  that can cut the connection.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-04\tests\support\live.ts)
+  ⎿  Wrote 188 lines to ~\Desktop\projects\esb-04\tests\support\live.ts
+       1 import {
+       2   HEADERS,
+       3   meResponseSchema,
+       4   seatListSchema,
+       5   type LiveSeatChange,
+       6   type MeResponse,
+       7   type Seat,
+       8   type SeatStatus,
+       9 } from '@app/contracts';
+      10 import { publishChanges } from '@app/changes';
+     … +178 lines (ctrl+o to expand)
+
+● Background command "Build and start the slot-4 stack" completed (exit code 0)
+
+● Stack is up. Now the test file.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The stream works through nginx: the headers arrive, sync arrives at once, a
+  missing X-User-Id gives 400, and an unknown event gives 404. Now the
+  integration tests.
+
+● Write(~\Desktop\projects\esb-04\tests\integration\live.test.ts)
+  ⎿  Wrote 286 lines to
+     ~\Desktop\projects\esb-04\tests\integration\live.test.ts
+       1 import { HEADERS, LIVE_HEARTBEAT, LIVE_HEARTBEAT_MS, seatListSch
+         ema } from '@app/contracts';
+       2 import type { Db } from '@app/database';
+       3 import { enqueueExpiry } from '@app/settlement';
+       4 import type { Redis } from 'ioredis';
+       5 import { sql } from 'kysely';
+       6 import { afterAll, afterEach, beforeAll, beforeEach, describe, e
+         xpect, it } from 'vitest';
+       7 
+       8 import { api, seededEventId } from '../support/api.ts';
+     … +278 lines (ctrl+o to expand)
+
+● The heartbeat test's Promise.race could drop a chunk, because an abandoned
+  read still consumes it. A plain read loop under the test timeout is simpler
+  and correct.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● All 8 pass on the first run. I want the actual latencies in the test output,
+  not just "under 2 s", so I'll check how T2 prints its tally and do the same.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● I'll make the test client's queue handling match the page's (re-read /me when
+  waiting in that section), assert that bob's position moves, and annotate the
+  measured latencies.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Latencies are 14–33 ms against the 2 s budget. Now the full suite, to make
+  sure nothing else changed behaviour.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While the test suite runs, I'm updating the screenshot script: two scenes that
+  relied on polling will instead get the same push announcement the API sends
+  after a commit, and then I'll add the new two-page scene. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The screenshot run resets the database, so it waits until the suite finishes.
+  Meanwhile, the docs. Checking the app READMEs that list endpoints:
+  Ran 1 shell command (ctrl+o to expand)
+
+● The decision record:
+
+● Write(~\Desktop\projects\esb-04\docs\decisions\live-updates.md)
+  ⎿  Wrote 49 lines to
+     ~\Desktop\projects\esb-04\docs\decisions\live-updates.md
+      1 # Live updates: server-sent events over `fetch`, carried between 
+        processes by Redis (task 04)
+      2 
+      3 The page learns of every seat change by server push, not by polli
+        ng (ASSUMPTIONS 4).
+      4 
+      5 ## Transport: `GET /events/:eventId/live`, read with `fetch`
+      6 
+      7 The stream is `text/event-stream` (server-sent events), and the p
+        age reads it with `fetch` and a stream reader, **not** with the b
+     … +43 lines (~6 KB) (ctrl+o to expand)
+
+● Now ASSUMPTIONS section 4:
+
+● Update(~\Desktop\projects\esb-04\docs\ASSUMPTIONS.md)
+  ⎿  Added 6 lines, removed 1 line
+      238  
+      239  **Decision:** The server pushes changes to the page. Every sea
+           t change is published through Redis, so a page connected to ei
+           ther API instance receives changes made through the other.
+      240  
+      241 -**Why:** We want the design to scale from day one. Polling eve
+          -ry second from every open page multiplies load with the number
+          - of viewers, which is exactly the problem at 200,000 people. W
+          -ith push, the cost grows with the number of changes instead.  
+      241 +- **Transport: server-sent events read with `fetch`, not `Even
+          +tSource`.** The page opens `GET /events/:eventId/live` with `f
+          +etch` and reads the `text/event-stream` body as it arrives. Th
+          +e browser's `EventSource` (and its `WebSocket`) cannot send a 
+          +custom header, and the brief requires `X-User-Id` on every req
+          +uest: with `fetch` it is a real header, percent-encoded as on 
+          +every other request (3.5). The user id is never put in the URL
+          +.                                                             
+      242 +- **What the page receives:** the seats that changed, each wit
+          +h the status as this viewer sees it (`mine` included); a notic
+          +e that the viewer's own hold, offer or waitlist entry changed,
+          + on which it re-reads `GET /me` (a waitlist offer appears with
+          + its countdown this way); and a notice that a section's queue 
+          +moved, on which a viewer waiting in that section re-reads its 
+          +position.                                                     
+      243 +- **Reconnecting:** when the connection drops, the page shows 
+          +"Reconnecting…" and connects again by itself, waiting a little
+          + longer after each failure. On every connection, the first one
+          + included, it re-reads the whole seat map and its own state on
+          +ce, so no change made while it was away is missed.            
+      244 +- **No polling.** The page sends no request on a timer.       
+      245  
+      246 +**Why:** We want the design to scale from day one. Polling eve
+          +ry second from every open page multiplies load with the number
+          + of viewers, which is exactly the problem at 200,000 people. W
+          +ith push, the cost grows with the number of changes instead. A
+          +mong the push transports a browser offers, only a `fetch` stre
+          +am can carry `X-User-Id` the way the brief requires (`docs/dec
+          +isions/live-updates.md`).                                     
+      247 +                                                              
+      248  ---
+      249  
+      250  ## 5. New error codes
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Background command "Run the full integration suite" completed (exit code 0)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● One failure in the full run: the dropped-connection test, which passed twice
+  in isolation. Reading the error:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● The read entry is logged when /me replies, which can come before the seat map
+  is applied, so it's a bug in my test client rather than the product. I'm
+  adding a map entry logged after the full map is set and will wait on that
+  instead. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now running the live file several times to check it's stable:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stable across 5 runs. Now the screenshots against this stack:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 32 pass. Let me look at the new scene's two images to check they actually
+  show the change.
+
+  Read 2 files (ctrl+o to expand)
+
+● Both pages agree once Alice's held map is read with Sara's hold; I'm now
+  running a throwaway Playwright check to see the reconnecting notice by going
+  offline and back online. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Offline emulation can't test a connection that's already open, so I'll really
+  drop it by stopping and restarting both API containers of the slot-4 stack. 
+  · summary
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The notice shows while the APIs are down and goes away 0.8 s after they're
+  back. Removing the throwaway capture, then running the full pnpm check.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● pnpm check passes. Before committing, I'll review the page diff, since that's
+  the file the owner explicitly limited.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● If the name changes mid-read, the old loop keeps using the old name's API, so
+  I'm tying the in-flight read and its late changes to the API it reads with. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck and lint are clean. Now committing in steps. First, how the lockfile
+  diff splits:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The lockfile hunks are per importer, so each commit can carry its own lockfile
+  lines. I'll write a small helper that stages lockfile hunks by importer path.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The first header named in a hunk can be context, not the changed importer.
+  I'll locate the importer from the first added line instead, and dry-run it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Mapping is right. Commit 1: the contract.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Windows text-mode pipes turned the patch's \n into \r\n. Passing bytes
+  instead:
+
+  Ran 4 shell commands (ctrl+o to expand)
+● Two existing screenshots changed (seat-map and confirmed). Checking they still
+  show the right state:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The seat-map screenshot checks out, and the byte change in 02 and 09 is just
+  the booking timestamp. I'm committing the regenerated screenshot scene, then
+  the docs. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Everything is committed. Now rebasing on the latest main; the Task 05 agent
+  may have merged in the meantime.
+
+  Rebased onto main, ran 1 shell command (ctrl+o to expand)
+
+● Clean rebase; main gained the Task 05 load script. Since main moved, and my
+  last page fix isn't in the running image yet, I'm rebuilding the stack and
+  rerunning everything.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● All 149 tests in 19 files pass on a fresh stack. Now the screenshots and the
+  load script on the rebased code.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 32 scenes pass, and the only changed files differ by the booking
+  timestamp, so I'll drop that churn. Then the load script:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The load script rewrote docs/load-results.md, which belongs to Task 05, so
+  I'll restore it. First, its committed numbers to compare against mine:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Load results match main's, with zero double bookings and the same overall p95.
+  The hold and confirm p95s run a few ms higher in single runs, which may be
+  noise or the publish-after-commit cost, and I'm merging into main without
+  squashing now. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● git merge can't read its message from stdin. Using a file instead. The
+  untracked session log in the main checkout isn't mine, so I'm leaving it
+  alone.
+
+● Bash(cat >
+      /c/Users/mohamadaljeiawi/AppData/Local/Temp/esb04-tools/merge-msg.txt
+      <<'EOF'
+      Merge task 04: live seat updates by server push…)
+  ⎿  *   bcefcc6 Merge task 04: live seat updates by server push
+     |\
+     | * 6f275a4 docs: live updates by server push (ASSUMPTIONS 4, decision
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated apps\api\README.md +2 -1
+  ⎿  Updated apps\api\package.json +2 -1
+  ⎿  Updated apps\api\src\app.module.ts +2
+  ⎿  Updated apps\api\src\holds\holds.controller.ts +1
+  ⎿  Created apps\api\src\live\live.controller.ts +55
+  ⎿  … +59 files changed
+     apps\api\src\live\live.module.ts
+     apps\api\src\live\live.streams.ts
+     apps\api\src\waitlist\waitlist.controller.ts
+     +56 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● Merged and pushed. Pulling the live-test lines from the final full run for the
+  report, then cleaning up my stack and temp files.
+
+  Ran 1 shell command (ctrl+o to expand)
+  ⎿  1 skill available
+
+● Task 04 is merged into main and pushed (bcefcc6). The page gets seat changes
+  by server push and the 1-second poll is gone. On a freshly rebuilt stack after
+  rebasing: pnpm check passes, pnpm test gives 149 of 149 tests in 19 files,
+  all 32 screenshot scenes pass, and the load run shows 500 seats booked and 0
+  double bookings.
+
+  Transport and X-User-Id
+
+  What I chose: server-sent events (SSE), read in the browser with fetch rather
+  than EventSource. The endpoint is GET /events/:eventId/live.
+
+  Why: the brief requires X-User-Id on every request. Neither EventSource nor
+  the browser's WebSocket can send a custom header. A fetch stream can, so
+  X-User-Id is a real header (percent-encoded, as on every other request) and
+  goes through the same guard. The user id never goes in the URL. This is
+  recorded in docs/decisions/live-updates.md and ASSUMPTIONS section 4.
+
+  How a change travels:
+  - After every commit, the code that made the change publishes it on one Redis
+    channel. That covers the hold endpoints (create, confirm, cancel), the
+    waitlist endpoints (join, leave), and each settle job on either worker
+    (expiry, release, offers).
+  - The message only names what changed. Each API instance re-reads those seats
+    from seat_states, one read at a time covering everything named since the
+    last one. It then sends each viewer the statuses as that viewer sees them,
+    so mine is worked out on the server and holder ids never leave it.
+  - Because each read happens after the message arrives, a late or out-of-order
+    message can never show a state older than the database.
+  - A user whose own hold, offer or waitlist entry changed gets a me event and
+    re-reads /me. That's how an offer appears with its countdown.
+
+  Not missing changes:
+  - Every connection starts with sync, and the page then re-reads the full map
+    once. Changes that arrive during that read are applied on top of it.
+  - The page reconnects by itself after a drop, a refused request or 45 s of
+    silence. It waits 0.5 s, doubling up to 30 s, with jitter, and shows
+    "Reconnecting…" meanwhile.
+  - If an instance's Redis connection comes back after a loss, it tells all its
+    viewers to re-read.
+  - An API instance that is shutting down ends its streams first, so pages move
+    to the other instance.
+  - I checked this in a real browser on my own stack. Stopping both API
+    containers showed the notice within 0.4 s, and starting them cleared it 0.8
+    s later.
+
+  nginx: buffering was already off and the read timeout is 1 h. The API also
+  sends X-Accel-Buffering: no and a heartbeat every 15 s, so an idle stream is
+  never cut.
+
+  Page changes: as you agreed, BookingPage.tsx got only the wiring: apply pushed
+  changes, re-read /me on the viewer's own events, show "Reconnecting…", and
+  retry a failed read after 2 s. The reconnecting client lives in a new package,
+  @app/live-client, so the page and the tests run the same code.
+
+  What breaks first at 200,000 viewers (for DESIGN.md)
+
+  1. nginx's connection limit, in this repo as configured. Each stream holds two
+     nginx connections (client and upstream), and the alpine image defaults to
+     1,024 per worker process. That caps the stack at a few thousand streams.
+     Raising worker_connections and the open-file limit, and adding API
+     instances, is configuration.
+  2. The full re-read on every connection. This is the real design limit. Each
+     sync makes the viewer read the whole map plus /me. For a 50,000-seat event
+     that is about 3 MB built from the seat_states view per viewer. 200,000
+     people opening at the start of a sale means 200,000 of those reads at once.
+     The same happens again whenever an instance restarts or Redis drops;
+     jitter only spreads it over up to 30 s. PostgreSQL falls over first.
+     - Fix: one component reads each change once and publishes the new states
+       with a version number on a Redis Stream instead of pub/sub. Instances
+       keep an in-memory map per event, serve the starting map from memory or a
+       CDN (the mine overlay comes from /me), and a reconnecting client asks for
+       what it missed by version instead of re-reading. The database cost
+       becomes one read per change, with no per-viewer reads at all.
+  3. Waitlist position re-reads. Every offer in a section makes every viewer
+     waiting in that section re-read /me. With tens of thousands waiting, that's
+     waiters × offers. Fix: push the new positions, or throttle these re-reads
+     on the page.
+  4. Fan-out per instance. Each batch of changes is written to every viewer on
+     the instance. Fix: send frames on a fixed tick (say 250 ms) so the write
+     rate no longer depends on how fast seats change, let viewers subscribe per
+     section, and move streams onto dedicated push servers.
+
+  Test output (live.test.ts, final run)
+
+  ┌─────────────────────────────┬───────────────────────────────────────────┐
+  │            Test             │                  Result                   │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Streams through nginx with  │ passed (sync within 1 s); 400 without the │
+  │ X-User-Id, sync first,      │  header, 404 for an unknown event         │
+  │ unbuffered                  │                                           │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ A hold made through one     │ hold through api-2, seen on api-1 after   │
+  │ instance reaches viewers on │ 13 ms and on api-2 after 14 ms; the       │
+  │  both                       │ holder sees mine                          │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Worker release after an     │ free 116 ms after the expiry              │
+  │ expiry                      │                                           │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Worker release after a      │                                           │
+  │ cancel (section with a      │ free 22 ms after the cancel               │
+  │ queue)                      │                                           │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Waitlist offer reaches the  │ 21 ms after the cancel, with a new        │
+  │ user's page                 │ 10-minute hold; the user behind sees      │
+  │                             │ their position move to 1                  │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Recovery after a cut        │ the reconnected viewer sees the changes   │
+  │ connection                  │ made while it was down                    │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Every viewer's map equals a │ passed, mine included                     │
+  │  fresh read                 │                                           │
+  ├─────────────────────────────┼───────────────────────────────────────────┤
+  │ Heartbeat on an idle stream │ arrived within 15 s                       │
+  └─────────────────────────────┴───────────────────────────────────────────┘
+
+  The dropped-connection test failed once in an early full run. The cause was my
+  test client: it waited for the /me read instead of the map read. I fixed
+  that, and it then passed 5 runs in a row plus the final full suite.
+
+  The new screenshot scene, en/ar-16-live-update.png, shows Alice's page with
+  A-6-4/5 turned held after Sara holds them from her own page; her page is saved
+  as …-second-page.png.
+
+  Load run on the rebased stack: overall p95 was 14 ms, the same as the
+  committed results. Hold p95 was 27 ms against 21 ms, and confirm 14 ms against
+  12 ms. That's one run each, so it may be noise or the cost of the publish
+  after commit. The load script rewrites docs/load-results.md; I restored it
+  because that file is Task 05's.
+
+  Questions for you
+
+  1. Skill table. I added two packages: @app/changes (layer 3, server, the
+     publish side) and @app/live-client (layer 1, everywhere). The package-rules
+     skill's table of lower-layer packages doesn't list them. Should I add the
+     two rows? That's a skill change, so I didn't make it without asking.
+  2. A publish lost after a commit isn't recovered. This happens if Redis is
+     down at that moment or the process dies between commit and publish. Open
+     pages then show that seat stale until its next change or their next
+     reconnect. Nothing sweeps for it the way the workers' sweep does. Is that
+     acceptable for now, or do you want an outbox?
+  3. One small gap I chose not to announce. When the first person joins a
+     section's queue, or the last one leaves, seats of a hold that has ended but
+     isn't settled yet switch between free and held-back. The worker settles
+     such holds within milliseconds of expiry and announces that, so the window
+     is tiny. It's documented in the decision record.
+
+✻ Brewed for 27m 51s · done 9:53 PM
+
+❯ Answers:                                                                      
+  1. Yes, add both rows to the package-rules skill table.                       
+  2. Accept it for now and document it: the stale view is display-only (the     
+  database still refuses the seat), and the window is a process dying between   
+  commit and publish, since with Redis down no hold can be created anyway (the  
+  rate limit needs it). Put it in the decision record as a known limit, with    
+  the transactional outbox as the fix, so DESIGN.md can use it.                 
+  3. Accepted as documented.                                                    
+                                                                                
+  Merge to main without squashing and push.                                     
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Redis being down blocks creating a hold, since the rate limit runs before that
+  transaction commits, but confirm, cancel and waitlist changes can still
+  commit and then lose their publish. I'll write the known limit that way,
+  keeping the outbox fix as the decision. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Redis reconnects already trigger a sync to every viewer, so only a crash
+  between commit and publish is uncovered; I'm correcting that bullet now. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Docs and skill only, no runtime code, so pnpm check is all that's needed.
+  Merging:
+
+● Bash(git fetch -q origin && git log --oneline -1 origin/main && git status
+      --short && printf '%s\n' "Merge task 04 follow-up: the package table, and
+      the lost-publish…)
+  ⎿  bcefcc6 Merge task 04: live seat updates by server push
+     ?? docs/ai-sessions/2026-12-15-213952-task-05-load-script.txt
+     *   dba73a9 Merge task 04 follow-up: the package table, and the lost-p
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated .claude\skills\package-rules\SKILL.md +11 -9
+  ⎿  Updated docs\decisions\live-updates.md +9 -1
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● I've merged the follow-up into main without squashing and pushed it (dba73a9).
+  It's two commits; pnpm check passes, and no runtime code changed, so I didn't
+  rerun the tests.
+
+  1. Skill table: the package-rules skill now lists @app/live-client (layer 1,
+     everywhere) and @app/changes (layer 3, server). It's in its own commit, as
+     a rule change.
+  2. Lost publish: docs/decisions/live-updates.md has a new section, "Known
+     limit: a publish lost after its commit", marked as your decision. It covers
+     why the stale view is display-only, why nothing sweeps it the way the
+     workers' sweep does, and the transactional outbox as the fix. It also names
+     PostgreSQL's logical replication as the option that needs no outbox table.
+  3. Stale-claim gap: nothing to change; it was already documented.
+
+  One correction to the reasoning you gave in point 2. It's true that with Redis
+  down no hold can be created, but confirm, cancel, and joining or leaving the
+  waitlist don't use Redis before they commit. They can still commit while Redis
+  is down and lose their announcement.
+
+  The decision stands anyway, because the existing code already catches that
+  case. Every API instance's Redis listening connection drops too, and when it
+  comes back the instance tells all its viewers to re-read the full map. So the
+  only window left uncovered is a process dying between its commit and its
+  publish. The record says exactly that, so DESIGN.md can quote it.
+
+  The untracked file docs/ai-sessions/2026-12-15-213952-task-05-load-script.txt
+  in the main checkout isn't mine (it's the Task 05 session log), so I left it.
+
+✻ Churned for 1m 2s · done 10:02 PM
