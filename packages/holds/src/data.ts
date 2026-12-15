@@ -54,6 +54,15 @@ export async function selectHoldStatus(db: Db, holdId: string): Promise<HoldStat
   return row?.status;
 }
 
+export async function selectHoldEvent(db: Db, holdId: string): Promise<string | undefined> {
+  const row = await db
+    .selectFrom('holds')
+    .where('id', '=', holdId)
+    .select('event_id')
+    .executeTakeFirst();
+  return row?.event_id;
+}
+
 export async function insertBooking(db: Db, holdId: string): Promise<string> {
   const { id } = await db
     .insertInto('bookings')

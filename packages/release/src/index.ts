@@ -1,4 +1,5 @@
 import { chooseOfferSeats, parseSeatId } from '@app/booking';
+import { publishChanges } from '@app/changes';
 import type { Db } from '@app/database';
 import {
   endHold,
@@ -14,6 +15,7 @@ import {
   holdsAwaitingSettlement,
   type SettlementQueue,
 } from '@app/settlement';
+import type { Redis } from 'ioredis';
 
 import {
   markOffered,
@@ -50,6 +52,12 @@ export type Settlement =
 
 const NOTHING: Settlement = { status: 'done', released: [], offers: [] };
 
+/** A settlement, and the hold it settled when it was not confirmed: whose and which event's. */
+interface Settled {
+  settlement: Settlement;
+  hold?: { eventId: string; userId: string };
+}
+
 /**
  * Settles one hold in one transaction (docs/decisions/settlement-hand-off.md): marks it EXPIRED if
  * it is still ACTIVE and the database clock has passed it (R4), releases the seats it still has,
@@ -65,15 +73,28 @@ export async function settleHold(
   holdId: string,
   options: SettleOptions = {},
 ): Promise<Settlement> {
+  return (await settle(db, holdId, options)).settlement;
+}
+
+async function settle(db: Db, holdId: string, options: SettleOptions): Promise<Settled> {
   // Unlocked, to spare a confirmed hold's expiry job the section's locks. CONFIRMED is final, and
   // anything else is decided again below under the locks.
   const hold = await selectHoldState(db, holdId);
-  if (hold === undefined || hold.status === 'CONFIRMED') return NOTHING;
-  if (hold.status === 'ACTIVE' && !hold.past_expiry) return { status: 'not-due' };
+  if (hold === undefined || hold.status === 'CONFIRMED') return { settlement: NOTHING };
+  if (hold.status === 'ACTIVE' && !hold.past_expiry) return { settlement: { status: 'not-due' } };
 
   const eventId = hold.event_id;
-  const wrote = options.afterWrite ?? (() => {});
-  return db.transaction().execute(async (tx) => {
+  const settlement = await releaseAndOffer(db, eventId, holdId, options.afterWrite ?? (() => {}));
+  return { settlement, hold: { eventId, userId: hold.user_id } };
+}
+
+async function releaseAndOffer(
+  db: Db,
+  eventId: string,
+  holdId: string,
+  wrote: (write: SettleWrite) => void | Promise<void>,
+): Promise<Settlement> {
+  return db.transaction().execute(async (tx): Promise<Settlement> => {
     const locked = await lockSeatsOfHold(tx, holdId);
     if (locked.length === 0) return NOTHING;
 
@@ -159,20 +180,46 @@ async function offerSection(
   return offers;
 }
 
+export interface SettleJobDeps {
+  db: Db;
+  queue: SettlementQueue;
+  redis: Redis;
+  /** A change not announced to the live streams after the commit (docs/decisions/live-updates.md). */
+  onPublishError(error: unknown): void;
+}
+
 /**
- * A `settle-hold` job: settles the hold, then hands each new offer its own expiry job. If that
- * hand-off is lost, the sweep finds the offer once it has expired.
+ * A `settle-hold` job: settles the hold, announces what changed to the live streams, then hands
+ * each new offer its own expiry job. If that hand-off is lost, the sweep finds the offer once it
+ * has expired.
  */
-export async function runSettleJob(
-  db: Db,
-  queue: SettlementQueue,
-  holdId: string,
-): Promise<Settlement> {
-  const settlement = await settleHold(db, holdId);
-  if (settlement.status === 'done') {
-    for (const offer of settlement.offers) await enqueueExpiry(queue, db, offer.holdId);
-  }
+export async function runSettleJob(deps: SettleJobDeps, holdId: string): Promise<Settlement> {
+  const { settlement, hold } = await settle(deps.db, holdId, {});
+  if (settlement.status !== 'done') return settlement;
+  if (hold !== undefined)
+    await publishChanges(deps.redis, changesOf(hold, settlement)).catch((error: unknown) =>
+      deps.onPublishError(error),
+    );
+  for (const offer of settlement.offers) await enqueueExpiry(deps.queue, deps.db, offer.holdId);
   return settlement;
+}
+
+/**
+ * The released seats and the offered ones (an offer may also take seats that were free before),
+ * the hold's owner and each offered user (their own state changed), and the sections whose queue
+ * moved. The owner hears of it even when nothing was released: their hold has ended.
+ */
+function changesOf(
+  hold: { eventId: string; userId: string },
+  settlement: Extract<Settlement, { status: 'done' }>,
+) {
+  const offered = settlement.offers.flatMap((o) => o.seatIds);
+  return {
+    eventId: hold.eventId,
+    seatIds: [...settlement.released, ...offered],
+    userIds: [hold.userId, ...settlement.offers.map((o) => o.userId)],
+    sections: sectionsOf(offered),
+  };
 }
 
 /**

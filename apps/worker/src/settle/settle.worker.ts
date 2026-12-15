@@ -86,7 +86,16 @@ export class SettleWorker implements OnApplicationBootstrap, BeforeApplicationSh
     }
     if (job.name !== SETTLE_JOB) throw new Error(`unknown job ${job.name}`);
     const { holdId } = settleJobSchema.parse(job.data);
-    const settlement = await runSettleJob(this.db, this.queue, holdId);
+    const settlement = await runSettleJob(
+      {
+        db: this.db,
+        queue: this.queue,
+        redis: this.redis,
+        onPublishError: (error) =>
+          this.logger.warn(`${job.id}: the change was not announced live: ${String(error)}`),
+      },
+      holdId,
+    );
     // The queue's clock ran ahead of the database's: fail, and the retry's backoff waits.
     if (settlement.status === 'not-due') throw new Error(`hold ${holdId} is not due yet`);
     if (settlement.released.length === 0) return;

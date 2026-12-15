@@ -1,4 +1,5 @@
 import { checkGaps } from '@app/booking';
+import { publishChanges } from '@app/changes';
 import {
   AppError,
   createHoldRequestSchema,
@@ -16,6 +17,7 @@ import {
   insertBooking,
   selectClaimedSeatIds,
   selectHasLiveHold,
+  selectHoldEvent,
   selectHoldStatus,
   selectIsWaiting,
   selectUnknownSeatIds,
@@ -33,6 +35,8 @@ export interface HoldsDeps {
   renderError(error: AppError): ErrorBody;
   /** A hand-off to the workers that failed after the commit; the sweep recovers the hold. */
   onHandOffError(holdId: string, error: unknown): void;
+  /** A change not announced to the live streams after the commit (docs/decisions/live-updates.md). */
+  onPublishError(error: unknown): void;
 }
 
 /**
@@ -55,7 +59,8 @@ export async function createHold(
     async (tx) => ({ status: 201, body: await holdSeats(tx, eventId, userId, body) }),
   );
   if (!answer.replayed && answer.status === 201) {
-    const { holdId } = answer.body as CreateHoldResponse;
+    const { holdId, seatIds } = answer.body as CreateHoldResponse;
+    await announce(deps, { eventId, seatIds, userIds: [userId] });
     await enqueueExpiry(deps.queue, deps.db, holdId).catch((error: unknown) =>
       deps.onHandOffError(holdId, error),
     );
@@ -64,12 +69,13 @@ export async function createHold(
 }
 
 /** `POST /holds/:holdId/confirm`: the hold becomes a booking (R5). Idempotent with a key (R9). */
-export function confirmHold(
+export async function confirmHold(
   deps: HoldsDeps,
   input: { holdId: string; userId: string; idempotencyKey?: string },
 ): Promise<Reply> {
   const { holdId, userId } = input;
-  return respond(
+  let eventId: string | undefined;
+  const answer = await respond(
     deps,
     {
       userId,
@@ -77,8 +83,17 @@ export function confirmHold(
       request: { method: 'POST', path: `/holds/${holdId}/confirm` },
       rateLimited: false,
     },
-    async (tx) => ({ status: 200, body: await confirm(tx, holdId, userId) }),
+    async (tx) => {
+      const booking = await confirm(tx, holdId, userId);
+      eventId = await selectHoldEvent(tx, holdId);
+      return { status: 200, body: booking };
+    },
   );
+  if (!answer.replayed && answer.status === 200 && eventId !== undefined) {
+    const { seatIds } = answer.body as ConfirmHoldResponse;
+    await announce(deps, { eventId, seatIds, userIds: [userId] });
+  }
+  return answer;
 }
 
 /**
@@ -90,16 +105,34 @@ export async function cancelHold(
   input: { holdId: string; userId: string },
 ): Promise<void> {
   const { holdId, userId } = input;
-  await deps.db.transaction().execute(async (tx) => {
+  const cancelled = await deps.db.transaction().execute(async (tx) => {
     await lockUser(tx, userId);
     const ended = await endHold(tx, { holdId, userId }, 'CANCELLED');
-    if (ended.ok) return;
     // ASSUMPTIONS 1.4: a hold the clock has passed is no longer active, marked or not.
-    throw new AppError(ended.reason === 'NOT_FOUND' ? 'HOLD_NOT_FOUND' : 'HOLD_NOT_ACTIVE');
+    if (!ended.ok)
+      throw new AppError(ended.reason === 'NOT_FOUND' ? 'HOLD_NOT_FOUND' : 'HOLD_NOT_ACTIVE');
+    return {
+      eventId: await selectHoldEvent(tx, holdId),
+      seatIds: await selectClaimedSeatIds(tx, holdId),
+    };
   });
+  if (cancelled.eventId !== undefined)
+    await announce(deps, {
+      eventId: cancelled.eventId,
+      seatIds: cancelled.seatIds,
+      userIds: [userId],
+    });
   await enqueueSettle(deps.queue, 'cancel', holdId).catch((error: unknown) =>
     deps.onHandOffError(holdId, error),
   );
+}
+
+/** After the commit: the change, to every live stream. A failure never fails the request. */
+async function announce(
+  deps: HoldsDeps,
+  changes: { eventId: string; seatIds: string[]; userIds: string[] },
+): Promise<void> {
+  await publishChanges(deps.redis, changes).catch((error: unknown) => deps.onPublishError(error));
 }
 
 async function holdSeats(

@@ -75,15 +75,21 @@ export async function insertEntry(
   return id;
 }
 
-/** WAITING → CANCELLED for the user's own entry; false when it is not theirs or not waiting. */
-export async function cancelWaiting(db: Db, entryId: string, userId: string): Promise<boolean> {
-  const row = await db
+/**
+ * WAITING → CANCELLED for the user's own entry, returning its event and section; undefined when it
+ * is not theirs or not waiting.
+ */
+export function cancelWaiting(
+  db: Db,
+  entryId: string,
+  userId: string,
+): Promise<{ event_id: string; section: string } | undefined> {
+  return db
     .updateTable('waitlist_entries')
     .set({ status: 'CANCELLED' })
     .where('id', '=', entryId)
     .where('user_id', '=', userId)
     .where('status', '=', 'WAITING')
-    .returning('id')
+    .returning(['event_id', 'section'])
     .executeTakeFirst();
-  return row !== undefined;
 }

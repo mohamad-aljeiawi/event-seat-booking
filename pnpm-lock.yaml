@@ -380,6 +380,19 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2))
 
+  packages/changes:
+    dependencies:
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   packages/contracts:
     dependencies:
       zod:
@@ -423,6 +436,9 @@ importers:
       '@app/booking':
         specifier: workspace:*
         version: link:../booking
+      '@app/changes':
+        specifier: workspace:*
+        version: link:../changes
       '@app/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -479,6 +495,9 @@ importers:
       '@app/booking':
         specifier: workspace:*
         version: link:../booking
+      '@app/changes':
+        specifier: workspace:*
+        version: link:../changes
       '@app/database':
         specifier: workspace:*
         version: link:../database
@@ -488,6 +507,9 @@ importers:
       '@app/settlement':
         specifier: workspace:*
         version: link:../settlement
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0
       kysely:
         specifier: 0.29.9
         version: 0.29.9
@@ -539,6 +561,9 @@ importers:
 
   packages/waitlist:
     dependencies:
+      '@app/changes':
+        specifier: workspace:*
+        version: link:../changes
       '@app/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -551,6 +576,9 @@ importers:
       '@app/seats':
         specifier: workspace:*
         version: link:../seats
+      ioredis:
+        specifier: 6.2.0
+        version: 6.2.0
       kysely:
         specifier: 0.29.9
         version: 0.29.9
