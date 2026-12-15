@@ -224,6 +224,14 @@ Once an entry no longer waits (`offered` or `cancelled`), its `position` is `nul
 
 **Why:** The page lists the user's confirmed seats; the id and the time make each booking identifiable.
 
+### 3.7 The page asks for the name first
+
+**Task says:** The page has a field for the user's name, sent as X-User-Id. Every request needs that header.
+
+**Decision:** The page shows the event (read by its own server) and the name field. The seat map, the hold, the waitlist and the bookings appear once a name is entered. The page never sends a request on its own behalf under a made-up name (owner, 2026-12-15).
+
+**Why:** Every request needs X-User-Id (3.4), and the seat map itself depends on who asks: a seat the viewer holds is `mine`. A map read under a placeholder name would show the viewer's own seats as `held`, and would count requests for a user who does not exist.
+
 ## 4. Live updates
 
 **Task says:** Seat statuses update within 2 seconds. Polling, server-sent events or websockets: your choice.
