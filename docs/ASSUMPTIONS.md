@@ -238,7 +238,12 @@ Once an entry no longer waits (`offered` or `cancelled`), its `position` is `nul
 
 **Decision:** The server pushes changes to the page. Every seat change is published through Redis, so a page connected to either API instance receives changes made through the other.
 
-**Why:** We want the design to scale from day one. Polling every second from every open page multiplies load with the number of viewers, which is exactly the problem at 200,000 people. With push, the cost grows with the number of changes instead.
+- **Transport: server-sent events read with `fetch`, not `EventSource`.** The page opens `GET /events/:eventId/live` with `fetch` and reads the `text/event-stream` body as it arrives. The browser's `EventSource` (and its `WebSocket`) cannot send a custom header, and the brief requires `X-User-Id` on every request: with `fetch` it is a real header, percent-encoded as on every other request (3.5). The user id is never put in the URL.
+- **What the page receives:** the seats that changed, each with the status as this viewer sees it (`mine` included); a notice that the viewer's own hold, offer or waitlist entry changed, on which it re-reads `GET /me` (a waitlist offer appears with its countdown this way); and a notice that a section's queue moved, on which a viewer waiting in that section re-reads its position.
+- **Reconnecting:** when the connection drops, the page shows "Reconnecting…" and connects again by itself, waiting a little longer after each failure. On every connection, the first one included, it re-reads the whole seat map and its own state once, so no change made while it was away is missed.
+- **No polling.** The page sends no request on a timer.
+
+**Why:** We want the design to scale from day one. Polling every second from every open page multiplies load with the number of viewers, which is exactly the problem at 200,000 people. With push, the cost grows with the number of changes instead. Among the push transports a browser offers, only a `fetch` stream can carry `X-User-Id` the way the brief requires (`docs/decisions/live-updates.md`).
 
 ---
 
