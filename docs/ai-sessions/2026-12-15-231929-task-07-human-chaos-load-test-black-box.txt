@@ -1,0 +1,754 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ # Task 07: Human chaos load test (black-box)                                  
+                                                                                
+  ## Context                                                                    
+                                                                                
+  We already have pnpm load, the brief's exact scenario. This task adds a       
+  second, separate script that behaves like real people: messy, impatient,      
+  unpredictable. The system must stay fully correct against it.                 
+                                                                                
+  ## Black-box rule                                                             
+                                                                                
+  Write this as an outsider who has never seen the implementation. You may read 
+  only:                                                                         
+  - docs/TASK.md                                                                
+  - docs/ASSUMPTIONS.md                                                         
+  - the contracts package (request, response and error shapes)                  
+  - the README                                                                  
+  - the migrations, and only to write the final consistency checks              
+                                                                                
+  Do not open apps/ or any other package. The point is to attack the system as  
+  a user would, not to test what you know it handles. If something in the docs  
+  is unclear, test both readings and report the result.                         
+                                                                                
+  ## Working in parallel                                                        
+                                                                                
+  - Work in your own git worktree, on branch task/07-chaos-load, created from   
+  the latest main. Run your own isolated stack as described in CLAUDE.md.       
+  - Touch only the new script and what it needs. When done: rebase on main,     
+  rerun the checks and tests, merge to main without squashing, and push.        
+                                                                                
+  ## What "done" looks like                                                     
+                                                                                
+  A new command, pnpm load:chaos, runs against the stack through nginx at port  
+  8080. It has two modes:                                                       
+  - quick: about 2 minutes;                                                     
+  - long: about 12 minutes, so real 10-minute expiries and their waitlist       
+  offers happen.                                                                
+                                                                                
+  Arrivals are human: most people arrive in the first seconds after sales open, 
+  then in waves. Most of them want the same popular seats (front rows of the    
+  first sections). Names are unique per person, in English, Arabic and other    
+  scripts.                                                                      
+                                                                                
+  Mix these behaviours, each with a realistic share of the crowd:               
+  - impatient: double and triple click Hold and Confirm (the same request sent  
+  at once, with and without the same Idempotency-Key);                          
+  - bad network: a request is cut off mid-flight, and the person retries,       
+  sometimes with the same key and sometimes with a new one;                     
+  - refreshers: re-read the seat map and /me in the middle of every step;       
+  - walk-aways: hold seats and never come back;                                 
+  - changers of mind: cancel and hold other seats, several times;               
+  - late confirmers: confirm just before the expiry, and some just after;       
+  - spammers: send hold requests as fast as they can until they hit the rate    
+  limit, then keep going;                                                       
+  - two tabs: the same person acting from two places at once, for example       
+  holding in one tab and joining the waitlist in the other;                     
+  - queuers: join the waitlist when a section is full, leave, rejoin, accept    
+  some offers, ignore others, cancel others;                                    
+  - careless clients: malformed requests (7 seats, duplicates, unknown seats,   
+  missing or too-long names, wrong body types);                                 
+  - snoopers: try to confirm or cancel other people's holds and waitlist        
+  entries by guessing or reusing ids.                                           
+                                                                                
+  ## Checks: the run fails if any of these is broken                            
+                                                                                
+  Check during the run (periodic snapshots) and again at the end, after waiting 
+  long enough for the workers to settle everything:                             
+  - no seat is ever in two live claims (bookings or active holds);              
+  - every booking came from a hold its owner confirmed before that hold's       
+  expiry;                                                                       
+  - no user ever has two active holds at once;                                  
+  - no user ever holds seats and waits on the waitlist at the same time;        
+  - no waitlist entry gets more than one offer, and no released seat goes to    
+  two entries;                                                                  
+  - no seat is left stuck: after settling, every seat is free, held by a live   
+  hold, or booked;                                                              
+  - the rate limit is never exceeded: from the client's own log, no user gets   
+  more than 10 accepted hold requests in any 60 seconds;                        
+  - a retry with the same Idempotency-Key never creates a second hold or        
+  booking, and returns the same response;                                       
+  - no user can confirm or cancel someone else's hold or entry;                 
+  - zero 5xx responses and zero unexpected error codes.                         
+                                                                                
+  ## Output                                                                     
+                                                                                
+  - A readable summary: people by behaviour, requests by endpoint and status,   
+  p50, p95 and p99 per endpoint, and every check with PASS or FAIL and the      
+  evidence for each FAIL.                                                       
+  - The same summary written to docs/chaos-results.md.                          
+  - Exit code 1 if any check fails.                                             
+  - A --seed option to repeat a run.                                            
+                                                                                
+  ## How to verify                                                              
+                                                                                
+  Run quick mode 3 times and long mode once on a fresh stack. Then run pnpm     
+  test to show the run left nothing broken.                                     
+                                                                                
+  ## Report back                                                                
+                                                                                
+  - The outputs.                                                                
+  - Every check that failed, with the evidence. Do not fix the system yourself: 
+  report what you found, and I will decide.                                     
+  - Anything in the docs you found ambiguous, and how you tested it.            
+
+● I'll start by setting up the worktree and reading the allowed documents.
+
+  Ran 8 shell commands (ctrl+o to expand)
+
+● The brief, assumptions, contracts and migrations are read, and I'm now setting
+  up the tooling config so the new script fits pnpm check, staying out of
+  apps/, the other packages, and the existing tests and load script. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll bring up an isolated stack (slot 7) in the background while I write the
+  script.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● While the stack builds, I'll write the script under tests/load/chaos/. It
+  talks to the API only through nginx, and uses the database only for the
+  consistency checks.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\random.ts)
+  ⎿  Wrote 82 lines to ~\Desktop\projects\esb-07\tests\load\chaos\random.ts
+       1 /** A seeded random source (mulberry32), so `--seed` repeats eve
+         ry decision of a run. */
+       2 export class Random {
+       3   private state: number;
+       4 
+       5   constructor(seed: number) {
+       6     this.state = seed >>> 0 || 1;
+       7   }
+       8 
+       9   next(): number {
+     … +73 lines (ctrl+o to expand)
+
+● Background command "Build and start the isolated stack" completed (exit code
+  0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stack is up on 8780. Now the names module.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\names.ts)
+  ⎿  Wrote 99 lines to ~\Desktop\projects\esb-07\tests\load\chaos\names.ts
+       1 import { USER_ID_MAX_LENGTH } from '@app/contracts';
+       2 
+       3 import type { Random } from './random.ts';
+       4 
+       5 interface Script {
+       6   script: string;
+       7   first: readonly string[];
+       8   last: readonly string[];
+       9   digits?: string;
+      10 }
+     … +89 lines (ctrl+o to expand)
+
+● Now the HTTP client that logs every exchange.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\client.ts)
+  ⎿  Wrote 165 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\client.ts
+       1 import { HEADERS } from '@app/contracts';
+       2 
+       3 /** The routes of the brief, as the summary groups them. */
+       4 export type Endpoint =
+       5   | 'GET /events'
+       6   | 'GET /events/:id/seats'
+       7   | 'GET /me'
+       8   | 'POST /events/:id/holds'
+       9   | 'POST /holds/:id/confirm'
+      10   | 'DELETE /holds/:id'
+     … +155 lines (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-07\tests\load\chaos\client.ts)
+  ⎿  Added 4 lines, removed 1 line
+      76  export class Client {
+      77    readonly log: Exchange[] = [];
+      78    private seq = 0;
+      79 +  private readonly baseUrl: string;                            
+      80  
+      80 -  constructor(private readonly baseUrl: string) {}             
+      81 +  constructor(baseUrl: string) {                               
+      82 +    this.baseUrl = baseUrl;                                    
+      83 +  }                                                            
+      84  
+      85    async send(o: RequestOptions): Promise<Exchange> {
+      86      const headers: Record<string, string> = {};
+
+● Now the venue model: reading the map and choosing seats the way people do,
+  mostly the front rows of the first sections.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\venue.ts)
+  ⎿  Wrote 84 lines to ~\Desktop\projects\esb-07\tests\load\chaos\venue.ts
+       1 import type { Seat } from '@app/contracts';
+       2 
+       3 import type { Random } from './random.ts';
+       4 
+       5 const SECTION_WEIGHT: Record<string, number> = { A: 6, B: 5, C: 
+         2, D: 1, E: 1 };
+       6 
+       7 /** How much people want a seat: the front rows of the first sec
+         tions most. */
+       8 export function popularity(section: string, row: number): number
+     … +77 lines (~3 KB) (ctrl+o to expand)
+
+● Next, response validation against the contracts: every endpoint's allowed
+  codes and shapes.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\contract.ts)
+  ⎿  Wrote 125 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\contract.ts
+       1 import {
+       2   confirmHoldResponseSchema,
+       3   createHoldResponseSchema,
+       4   ERROR_STATUS,
+       5   errorBodySchema,
+       6   eventListSchema,
+       7   meResponseSchema,
+       8   seatListSchema,
+       9   waitlistEntrySchema,
+      10   type ErrorCode,
+     … +115 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the shared world (timeline, id pool for snoopers, clock skew,
+  observations).
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\world.ts)
+  ⎿  Wrote 77 lines to ~\Desktop\projects\esb-07\tests\load\chaos\world.ts
+       1 import type { Client } from './client.ts';
+       2 import { wallNow } from './client.ts';
+       3 
+       4 export type Mode = 'quick' | 'long';
+       5 
+       6 export interface Anomaly {
+       7   check: string;
+       8   person: string;
+       9   text: string;
+      10 }
+     … +67 lines (ctrl+o to expand)
+
+● Now the person: what one simulated human knows, does, and verifies about their
+  own view.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\person.ts)
+  ⎿  Wrote 445 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\person.ts
+      1 import {
+      2   encodeUserId,
+      3   type ConfirmHoldResponse,
+      4   type CreateHoldResponse,
+      5   type ErrorBody,
+      6   type MeResponse,
+      7   type Seat,
+      8   type WaitlistEntry,
+      9 } from '@app/contracts';
+     … +436 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the behaviours, each a realistic flow built on the person.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\behaviours.ts)
+  ⎿  Wrote 858 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\behaviours.ts
+       1 import type { Exchange, Expectation } from './client.ts';
+       2 import { statusLabel, wallNow } from './client.ts';
+       3 import { endpointOf, sleep, type Behaviour, type HoldView, type 
+         Person } from './person.ts';
+       4 import { favouriteSection, freeIn, pickSeats, sectionOf } from '
+         ./venue.ts';
+       5 
+       6 type Flow = (p: Person) => Promise<void>;
+       7 
+       8 const range = (n: number): number[] => Array.from({ length: n },
+     … +851 lines (~29 KB) (ctrl+o to expand)
+
+● Now the checks: periodic database snapshots, settling, and the final checks
+  against the database and the client log.
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\checks.ts)
+  ⎿  Wrote 685 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\checks.ts
+      1 import { isDeepStrictEqual } from 'node:util';
+      2 
+      3 import type { Seat } from '@app/contracts';
+      4 import { sql } from 'kysely';
+      5 
+      6 import type { openDatabase } from '../../support/db.ts';
+      7 import type { Exchange } from './client.ts';
+      8 import { statusLabel } from './client.ts';
+      9 import type { World } from './world.ts';
+     … +676 lines (ctrl+o to expand)
+
+● Let me simplify the rate-limit counting I wrote clumsily.
+
+● Update(~\Desktop\projects\esb-07\tests\load\chaos\checks.ts)
+  ⎿  Added 3 lines, removed 9 lines
+      477      const keyed = new Map<string, Exchange[]>();
+      478      for (const e of list) {
+      479        if (e.status === 429) limited++;
+      480 -      if (e.key === undefined || e.status === 422) {          
+      481 -        if (e.outcome === 'response' && e.status !== 429 && e.
+          -status !== 400)                                               
+      482 -          counted.push({ from: e.sentAt, to: e.receivedAt as n
+          -umber, seq: [e.seq] });                                       
+      483 -        // A 400 may come from the header before the user is k
+          -nown; it is counted below only when keyed.                    
+      484 -        if (e.outcome === 'response' && e.status === 400 && e.
+          -code === 'INVALID_REQUEST' && e.key === undefined)            
+      485 -          counted.push({ from: e.sentAt, to: e.receivedAt as n
+          -umber, seq: [e.seq] });                                       
+      486 -        continue;                                             
+      487 -      }                                                       
+      488 -      keyed.set(e.key, [...(keyed.get(e.key) ?? []), e]);     
+      480 +      if (e.key !== undefined && e.status !== 422) keyed.set(e
+          +.key, [...(keyed.get(e.key) ?? []), e]);                      
+      481 +      else if (e.outcome === 'response' && e.status !== 429)  
+      482 +        counted.push({ from: e.sentAt, to: e.receivedAt as num
+          +ber, seq: [e.seq] });                                         
+      483      }
+      484      for (const group of keyed.values()) {
+      485        const accepted = group.filter((e) => e.outcome === 'resp
+           onse' && e.status !== 429 && e.status !== 422);
+
+● Update(~\Desktop\projects\esb-07\tests\load\chaos\checks.ts)
+  ⎿  Added 1 line, removed 1 line
+      482          counted.push({ from: e.sentAt, to: e.receivedAt as num
+           ber, seq: [e.seq] });
+      483      }
+      484      for (const group of keyed.values()) {
+      485 -      const accepted = group.filter((e) => e.outcome === 'resp
+          -onse' && e.status !== 429 && e.status !== 422);               
+      485 +      const accepted = group.filter((e) => e.outcome === 'resp
+          +onse' && e.status !== 429);                                   
+      486        if (accepted.length === 0) continue;
+      487        counted.push({
+      488          from: Math.min(...group.map((e) => e.sentAt)),
+
+● Now the report.
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\report.ts)
+  ⎿  Wrote 155 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\report.ts
+       1 import type { Seat } from '@app/contracts';
+       2 
+       3 import type { Checks, EndState } from './checks.ts';
+       4 import { statusLabel, type Exchange } from './client.ts';
+       5 import { BEHAVIOURS, type Person } from './person.ts';
+       6 import type { Mode, World } from './world.ts';
+       7 
+       8 export interface RunInfo {
+       9   mode: Mode;
+      10   seed: number;
+     … +145 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\run.ts)
+  ⎿  Wrote 223 lines to ~\Desktop\projects\esb-07\tests\load\chaos\run.ts
+       1 /**
+       2  * The human chaos load test: a crowd that behaves like real peo
+         ple (impatient, careless, cut off,
+       3  * two tabs, snooping…) against the running stack through nginx,
+          written from the docs and the
+       4  * contracts alone. Checks the rules in periodic database snapsh
+         ots and again after the workers
+       5  * settle; prints a summary, writes it to docs/chaos-results.md,
+          exits 1 when a check fails.
+       6  *
+     … +217 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Typecheck and lint pass. A small trial run first (60 people) to shake out
+  script bugs:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The trial run works end to end, but no request was actually cut since local
+  responses beat the abort timer. I'm adding a "response lost" cut, where the
+  server answers but the client discards it, so the retry can be checked against
+  the hidden first answer. · summary
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Now the checks use the server's real answers, lost ones included, as the
+  truth:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Clean. Now a full-size quick run on a fresh stack:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The X2 failures came from a bug in my script rather than the system: resync()
+  compared /me against the stale belief before adopting server state. I'm fixing
+  that and the two-tabs hold-and-join case, then adding a --log option to dump
+  every exchange. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now format and run the full pnpm check, then commit this first version.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The generated docs/chaos-results.md must pass prettier. Let me see how the
+  repo handles prettier ignores:
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● docs/load-results.md (the generated output of pnpm load) is already in
+  .prettierignore. I'll add the chaos results the same way, on one line.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● pnpm check passes. I'll commit the script, leaving out the trial output.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the verification runs. Quick run 1 on a fresh stack:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Run 1 passes all checks, but the quick run produced only four confirmed
+  waitlist offers, so ignored and cancelled offers were never tested. I'm adding
+  people who hold and then decline to buy, so releases happen throughout the
+  run while queues exist. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the three quick runs, each on a fresh stack, in the background:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Running the long mode now: I'm skipping seats whose hold expires within 5
+  seconds of the final read, and requiring "stuck" claims to have ended at least
+  30 seconds earlier to avoid false mismatches. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+● While the test runs finish, I'll add a short entry for the command to the
+  README and tests/README.md, and leave CLAUDE.md and the test-rules skill
+  untouched since they need the owner's approval to change. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Python on Windows wrote CRLF line endings. Prettier will normalize them back
+  to LF before I commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Waiting for the three quick runs to finish.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Monitor(quick chaos runs finishing (run N exit code))
+  ⎿  Monitor started · task b39lhcdmh · timeout 15m
+
+● Monitoring the quick runs; I'll pick up when each finishes.
+
+✻ Cooked for 29m 31s · done 10:42 PM
+
+● Monitor event: "quick chaos runs finishing (run N exit code)"
+  run 1 exit 0
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Run 1 passes, and offers are now confirmed, cancelled and ignored. Waiting for
+  runs 2 and 3.
+
+✻ Cooked for 4s · done 10:43 PM
+
+● Monitor event: "quick chaos runs finishing (run N exit code)"
+  run 2 exit 0
+
+● Run 2 passes too. Waiting for run 3.
+
+✻ Churned for 0s · done 10:45 PM
+
+● Background command "Three quick chaos runs, each on a fresh stack" completed
+  (exit code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Monitor "quick chaos runs finishing (run N exit code)" stream ended
+
+● All three quick runs pass every check (exit 0). Before the long run, I'll
+  commit the behaviour and margin changes and the README lines.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the long run (about 12 minutes) on a fresh stack:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While the ~13-minute long run finishes, I'm setting up a throwaway mutation
+  test that plants violations in the database to confirm the snapshot checks
+  catch them, so the PASS means something. · summary
+
+● Write(~\Desktop\projects\esb-07\tests\load\chaos\mutation-probe.ts)
+  ⎿  Wrote 31 lines to
+     ~\Desktop\projects\esb-07\tests\load\chaos\mutation-probe.ts
+       1 import { sql } from 'kysely';
+       2 
+       3 import { openDatabase } from '../../support/db.ts';
+       4 import { Checks, snapshot } from './checks.ts';
+       5 
+       6 // One-off probe: plant violations straight into the tables, che
+         ck the snapshot reports them, remove them.
+       7 const db = openDatabase();
+       8 const user = `mutant ${Date.now()}`;
+       9 const booked = await sql<{ event_id: string; label: string; sect
+     … +23 lines (~1 KB) (ctrl+o to expand)
+
+● The probe is ready; I'll run it after the long run completes.
+
+✻ Worked for 37s · done 10:48 PM
+
+● Background command "Long chaos run on a fresh stack" completed (exit code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The long run checks out: 48 holds expired, 33 waitlist offers went out, and
+  the confirms around expiry split into 11 accepted and 13 rejected with
+  HOLD_EXPIRED. The look-alike pair returned nothing, which I'll chase in the
+  log next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The --log path resolves from tests/ (pnpm runs the script there), so the logs
+  landed in the worktree:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The look-alike check never ran, since the opening burst held every seat before
+  the NFC person could try. That's a flaw in my script, so I'll start the pair
+  at 0.2 s and report whether the check ran. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the mutation probe against the post-long-run database: it plants a second
+  live hold on a booked seat plus a waiting entry for the same user, then
+  removes both.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The checks catch planted violations: C1 twice and C4. The probe removed its
+  rows and the probe file is deleted. Now pnpm test against the stack the long
+  run left behind:
+  Ran 1 shell command (ctrl+o to expand)
+
+● 149 of 149 pass. I'll commit the look-alike fix, then repeat the long run with
+  the final script so the committed docs/chaos-results.md comes from the code
+  being merged.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● While that runs, I'll move the earlier logs out of the worktree and check
+  whether main has moved.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● main gained one docs-only commit; I'll rebase after the run. Waiting for the
+  long run.
+
+● Monitor(final long chaos run finishing)
+  ⎿  Monitor started · task brkvjjzas · timeout 20m
+
+● Waiting for the final long run (about 12 minutes).
+
+✻ Baked for 2m 39s · done 11:02 PM
+
+● Background command "Final long chaos run on a fresh stack" completed (exit
+  code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Monitor "final long chaos run finishing" stream ended
+
+● The final long run passes, with the look-alike check exercised. Now pnpm test
+  against the stack it left:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The rebase was onto a docs-only commit and pnpm check passes on the rebased
+  branch. Merging into main without squashing and pushing:
+
+● Bash(git status --short && git pull -q --ff-only && git merge --no-ff -q
+      task/07-chaos-load -m "Merge task 07: the human chaos load test (pnpm
+      load:chaos)…)
+  ⎿  1549f75 Merge task 07: the human chaos load test (pnpm load:chaos)
+     54f82c2 docs: chaos load results from a long run on a fresh stack
+     df03669 load:chaos: the look-alike pair waits for a seat instead of gi
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated .prettierignore +1
+  ⎿  Updated README.md +1
+  ⎿  Created docs\chaos-results.md +126
+  ⎿  Updated package.json +1
+  ⎿  Updated tests\README.md +1
+  ⎿  … +12 files changed
+     tests\load\chaos\behaviours.ts
+     tests\load\chaos\checks.ts
+     tests\load\chaos\client.ts
+     +9 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 2m)
+
+● Pushed. I'll stop the stack I started for this worktree:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I built pnpm load:chaos and merged it into main (pushed). It passed every
+  check in all four verification runs (three quick, one long), and pnpm test
+  passed afterwards (149 of 149). Nothing failed, so I have no system bugs to
+  report.
+
+  The runs
+
+  Each run started on a fresh stack. Every check passed and every run exited 0.
+
+  ┌───────────┬─────────────┬───────────────┬────────────────────┬──────────┐
+  │    Run    │  People /   │ Overall p50 / │  Waitlist offers   │ Settled  │
+  │           │  requests   │   p95 / p99   │ (what people did)  │    in    │
+  ├───────────┼─────────────┼───────────────┼────────────────────┼──────────┤
+  │ quick,    │             │ 4 / 12 / 33   │ 11 (confirm 5,     │          │
+  │ seed 101  │ 602 / 5,450 │ ms            │ ignore 5, cancel   │ 2 s      │
+  │           │             │               │ 1)                 │          │
+  ├───────────┼─────────────┼───────────────┼────────────────────┼──────────┤
+  │ quick,    │             │ 4 / 13 / 43   │ 16 (confirm 6,     │          │
+  │ seed 102  │ 602 / 5,426 │ ms            │ cancel 6, ignore   │ 2 s      │
+  │           │             │               │ 2)                 │          │
+  ├───────────┼─────────────┼───────────────┼────────────────────┼──────────┤
+  │ quick,    │ 602 / 5,138 │ 4 / 25 / 114  │ 11 (confirm 8,     │ 2 s      │
+  │ seed 103  │             │ ms            │ ignore 3)          │          │
+  ├───────────┼─────────────┼───────────────┼────────────────────┼──────────┤
+  │ long,     │ 902 /       │ 3 / 29 / 88   │ 20 (confirm 10,    │          │
+  │ seed 202  │ 15,389      │ ms            │ ignore 5, cancel   │ 2 s      │
+  │           │             │               │ 4)                 │          │
+  └───────────┴─────────────┴───────────────┴────────────────────┴──────────┘
+
+  - Long run: 55 holds expired after their 10 minutes and their seats went to
+    the waitlist. Confirms sent just before the expiry got 200 (9 of them), and
+    just after got 409 HOLD_EXPIRED (13). The database was checked in 47
+    snapshots during the run.
+  - Rate limit: the most accepted hold requests any one user had in 60 s was
+    exactly 10. Between 153 and 242 requests per run got 429.
+  - Idempotency: 438 to 697 keys were sent per run. Retries that reused a key
+    always got back the first answer, including retries after the answer was
+    lost on the way back.
+
+  The full summary of the final long run is in docs/chaos-results.md. An earlier
+  long run (seed 201) also passed, but I re-ran it because of a gap in my own
+  script (see below).
+
+  To show a PASS isn't hollow, I planted violations directly in the database
+  after a run: a second live hold on a booked seat, and that same user also
+  waiting on the waitlist. The checks reported both. I then removed the rows and
+  deleted the probe file.
+
+  What I fixed in my own script along the way
+
+  - False alarms: the first full run flagged 16 problems. All came from my
+    script comparing /me against what the person believed before adopting the
+    server's answer. They were not system bugs.
+  - No real cuts: local answers come back in about 5 ms, so timed aborts never
+    actually cut a request. I added a "response lost" cut: the server answers
+    but the client throws the answer away.
+  - Look-alike check skipped: in the first long run, the opening crowd held all
+    500 seats within 2.4 s. The look-alike pair (same name written two ways: é
+    as one character vs e plus an accent) gave up, and the run still passed
+    without testing them. They now wait for a seat, and the summary says whether
+    that check ran.
+
+  Unclear points in the docs and what the API did
+
+  Where the docs allow two readings, the script accepts both and records which
+  one it saw:
+
+  ┌────────────────────┬───────────────────┬───────────────────────────────┐
+  │     Situation      │     Accepted      │             Seen              │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ Hold or entry id   │ 404 X_NOT_FOUND   │ 404 HOLD_NOT_FOUND /          │
+  │ that isn't a UUID  │ or 400            │ WAITLIST_ENTRY_NOT_FOUND      │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ A method the       │                   │                               │
+  │ endpoint doesn't   │ 404 NOT_FOUND or  │ 404 NOT_FOUND                 │
+  │ have (PUT          │ 405               │                               │
+  │ /holds/:id)        │                   │                               │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ Valid JSON sent as │ 400 or processed  │ 400 INVALID_REQUEST           │
+  │  text/plain        │                   │                               │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │                    │                   │ always HOLD_EXPIRED; cancel   │
+  │ Confirm after      │ HOLD_EXPIRED or   │ after expiry got              │
+  │ expiry             │ HOLD_NOT_ACTIVE   │ HOLD_NOT_ACTIVE, as           │
+  │                    │                   │ ASSUMPTIONS 1.4 says          │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ A seat I booked,   │ "booked" or       │ always "booked"               │
+  │ on my own map      │ "mine"            │                               │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ 2–3 requests at    │                   │                               │
+  │ once with one key, │ not specified     │ identical replays, no "in     │
+  │  first still       │                   │ progress" error               │
+  │ running            │                   │                               │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ One key with a     │                   │                               │
+  │ changed seat       │ 422               │ the later clicks got 422      │
+  │ selection, at once │                   │                               │
+  ├────────────────────┼───────────────────┼───────────────────────────────┤
+  │ Another user's     │ a new request     │ always a fresh answer, never  │
+  │ Idempotency-Key    │ ("same key from   │ the owner's                   │
+  │                    │ the same user")   │                               │
+  └────────────────────┴───────────────────┴───────────────────────────────┘
+
+  For the rate limit, "accepted" means any answer other than 429, and replays of
+  the same key count once (ASSUMPTIONS 3.1 and 3.2). The script only flags a
+  user when 11 accepted requests certainly fell inside 60 s, given that it only
+  knows when each was sent and answered.
+
+  Things you should know
+
+  - Files outside the allowed list: to wire the script into the repo I read
+    tests/support/env.ts, tests/support/db.ts, tests/package.json, the
+    test-rules skill and the tooling configs. I never opened apps/, any package
+    other than the contracts, or the existing tests and load script.
+  - Changes beyond the script:
+    - pnpm load:chaos was added to the root and tests package.json.
+    - docs/chaos-results.md was added to .prettierignore, as
+      docs/load-results.md already is.
+    - One line each in the README and tests/README.md.
+    - I did not touch CLAUDE.md or the test-rules skill, which still list only
+      load/run.ts. Changing those is your call.
+  - Extra options and checks: --log <file> writes every request and answer as
+    JSON lines. The script also runs three extra checks: answers agree with the
+    database, people see what they just did, and offers match their waitlist
+    entry.
+  - Timing slack: overlaps under 1 s between holds are noted but not counted as
+    failures, because each database timestamp is a transaction's start time. The
+    snapshots and the seat table remain the exact check. No such overlap
+    happened in the long run.
+  - Not checked:
+    - Whether offers go out in join order, or to seats next to each other.
+    - Impersonation: with no login, anyone can send someone else's name.
+  - Run logs are in C:\Users\mohamadaljeiawi\Desktop\projects\ (chaos-*.md,
+    .txt, .ndjson), outside the repository. My stack (slot 7) is stopped.
+
+✻ Brewed for 2m 24s · done 11:16 PM
