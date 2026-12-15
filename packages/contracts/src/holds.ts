@@ -4,6 +4,11 @@ import { seatIdSchema } from './events.ts';
 
 export const MAX_SEATS_PER_HOLD = 6;
 
+/** A hold's status on the wire. */
+export const holdStatusSchema = z.enum(['active', 'confirmed', 'expired', 'cancelled']);
+
+export type HoldStatus = z.infer<typeof holdStatusSchema>;
+
 /** `POST /events/:eventId/holds` body. Duplicates are refused as INVALID_REQUEST. */
 export const createHoldRequestSchema = z.object({
   seatIds: z

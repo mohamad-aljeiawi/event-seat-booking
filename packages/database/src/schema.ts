@@ -1,5 +1,6 @@
-import type { HoldStatus } from '@app/booking';
 import type { ColumnType, Generated, Kysely } from 'kysely';
+
+import type { HoldStatus, WaitlistStatus } from './enums.ts';
 
 /** Written by the database (a default or a generated column), never by the application. */
 type ReadOnly<T> = ColumnType<T, never, never>;
@@ -34,7 +35,7 @@ export interface WaitlistEntriesTable {
   user_id: string;
   section: string;
   seat_count: number;
-  status: Generated<'waiting' | 'offered' | 'cancelled'>;
+  status: Generated<WaitlistStatus>;
   joined_at: Generated<Date>;
 }
 
@@ -57,7 +58,7 @@ export interface HoldSeatsTable {
 export interface BookingsTable {
   id: Generated<string>;
   hold_id: string;
-  hold_status: Generated<'confirmed'>;
+  hold_status: Generated<Extract<HoldStatus, 'CONFIRMED'>>;
   created_at: Generated<Date>;
 }
 

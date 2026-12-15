@@ -30,9 +30,9 @@ export async function seatMap(
       r.hold_status === null || r.hold_user_id === null
         ? null
         : {
-            holdStatus: r.hold_status,
+            booked: r.hold_status === 'CONFIRMED',
+            live: r.hold_status === 'ACTIVE' && r.past_expiry === false,
             holdUserId: r.hold_user_id,
-            pastExpiry: r.past_expiry === true,
           },
       viewerId,
       r.section_has_queue,

@@ -3,12 +3,18 @@
 -- What the database itself guarantees, whatever the application code does, is marked:
 --   [R1] a seat belongs to at most one hold or booking at any moment;
 --   [R2] a user has at most one active hold per event;
---   [R5] a hold leaves 'active' once, and a booked hold stays confirmed;
+--   [R5] a hold leaves ACTIVE once, and a booked hold stays CONFIRMED;
 --   [R7] a waitlist entry gets at most one offer, and a seat goes to at most one offer.
 -- The application keeps the rest (seat counts per hold, the gap rule, the queue order) inside
 -- one transaction with the affected rows locked.
 --
 -- Every time is a timestamptz written by the database clock (now()), never by a server.
+-- Every fixed set of values is a native enum type, in UPPERCASE; the API's lowercase values are
+-- mapped in packages/database/src/enums.ts only, and `pnpm enums` fails if the two drift apart.
+
+create type hold_status as enum ('ACTIVE', 'CONFIRMED', 'EXPIRED', 'CANCELLED');
+
+create type waitlist_status as enum ('WAITING', 'OFFERED', 'CANCELLED');
 
 create table events (
   id uuid primary key default gen_random_uuid(),
@@ -45,49 +51,48 @@ create table waitlist_entries (
   user_id text not null check (char_length(user_id) between 1 and 50),
   section text not null,
   seat_count smallint not null check (seat_count between 1 and 6),
-  status text not null default 'waiting' check (status in ('waiting', 'offered', 'cancelled')),
+  status waitlist_status not null default 'WAITING',
   joined_at timestamptz not null default now(),
   foreign key (event_id, section) references sections (event_id, code)
 );
 
 -- ASSUMPTIONS 2.2: one waiting entry per user for the whole event.
 create unique index waitlist_entries_one_waiting_per_user
-  on waitlist_entries (event_id, user_id) where status = 'waiting';
+  on waitlist_entries (event_id, user_id) where status = 'WAITING';
 
 create index waitlist_entries_queue
-  on waitlist_entries (event_id, section, queue_no) where status = 'waiting';
+  on waitlist_entries (event_id, section, queue_no) where status = 'WAITING';
 
 create table holds (
   id uuid primary key default gen_random_uuid(),
   event_id uuid not null references events (id),
   user_id text not null check (char_length(user_id) between 1 and 50),
-  status text not null default 'active'
-    check (status in ('active', 'confirmed', 'expired', 'cancelled')),
+  status hold_status not null default 'ACTIVE',
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
-  -- When the hold left 'active' (confirmed, expired or cancelled).
+  -- When the hold left ACTIVE (confirmed, expired or cancelled).
   ended_at timestamptz,
   -- Set when the hold is a waitlist offer.
   -- [R7] unique: an entry gets at most one offer.
   waitlist_entry_id uuid unique references waitlist_entries (id),
   constraint holds_expiry_after_creation check (expires_at > created_at),
-  constraint holds_ended_at_matches_status check ((status = 'active') = (ended_at is null)),
+  constraint holds_ended_at_matches_status check ((status = 'ACTIVE') = (ended_at is null)),
   -- The target of bookings' foreign key below.
   constraint holds_id_status_key unique (id, status)
 );
 
 -- [R2] At most one active hold per user per event.
-create unique index holds_one_active_per_user on holds (event_id, user_id) where status = 'active';
+create unique index holds_one_active_per_user on holds (event_id, user_id) where status = 'ACTIVE';
 
-create index holds_active_by_expiry on holds (expires_at) where status = 'active';
+create index holds_active_by_expiry on holds (expires_at) where status = 'ACTIVE';
 create index holds_by_user on holds (user_id, event_id);
 
--- [R5] A hold leaves 'active' once and then never changes status. With the conditional updates
--- (`where status = 'active'`), a confirm and an expiry racing on one hold cannot both win.
+-- [R5] A hold leaves ACTIVE once and then never changes status. With the conditional updates
+-- (`where status = 'ACTIVE'`), a confirm and an expiry racing on one hold cannot both win.
 create function holds_status_changes_once() returns trigger
 language plpgsql as $$
 begin
-  if new.status is distinct from old.status and old.status <> 'active' then
+  if new.status is distinct from old.status and old.status <> 'ACTIVE' then
     raise exception 'hold % is already %, it cannot become %', old.id, old.status, new.status
       using errcode = 'integrity_constraint_violation';
   end if;
@@ -116,7 +121,7 @@ create index hold_seats_by_hold on hold_seats (hold_id);
 create function hold_seats_keep_booked() returns trigger
 language plpgsql as $$
 begin
-  if exists (select 1 from holds where id = old.hold_id and status = 'confirmed') then
+  if exists (select 1 from holds where id = old.hold_id and status = 'CONFIRMED') then
     raise exception 'seat % is booked by hold %, it cannot be released', old.seat_id, old.hold_id
       using errcode = 'integrity_constraint_violation';
   end if;
@@ -132,7 +137,7 @@ create table bookings (
   id uuid primary key default gen_random_uuid(),
   -- A booking is the confirmed form of exactly one hold.
   hold_id uuid not null unique,
-  hold_status text not null default 'confirmed' check (hold_status = 'confirmed'),
+  hold_status hold_status not null default 'CONFIRMED' check (hold_status = 'CONFIRMED'),
   created_at timestamptz not null default now(),
   -- [R5] A booking can only point at a confirmed hold, and while it does the hold's status
   -- cannot change: never a booking for an expired hold.

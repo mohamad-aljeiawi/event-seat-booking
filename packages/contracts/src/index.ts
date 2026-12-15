@@ -25,10 +25,12 @@ export {
   confirmHoldResponseSchema,
   createHoldRequestSchema,
   createHoldResponseSchema,
+  holdStatusSchema,
   MAX_SEATS_PER_HOLD,
   type ConfirmHoldResponse,
   type CreateHoldRequest,
   type CreateHoldResponse,
+  type HoldStatus,
 } from './holds.ts';
 export { activeHoldSchema, bookingSchema, meResponseSchema, type MeResponse } from './me.ts';
 export {

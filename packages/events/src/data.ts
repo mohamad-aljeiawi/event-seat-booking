@@ -1,4 +1,4 @@
-import type { Db } from '@app/database';
+import type { Db, HoldStatus } from '@app/database';
 import { sql } from 'kysely';
 
 export interface EventRow {
@@ -14,7 +14,7 @@ export interface SeatRow {
   section: string;
   row_no: number;
   seat_no: number;
-  hold_status: 'active' | 'confirmed' | 'expired' | 'cancelled' | null;
+  hold_status: HoldStatus | null;
   hold_user_id: string | null;
   past_expiry: boolean | null;
   section_has_queue: boolean;
@@ -47,7 +47,7 @@ export function selectSeats(db: Db, eventId: string): Promise<SeatRow[]> {
       qb
         .selectFrom('waitlist_entries')
         .where('event_id', '=', eventId)
-        .where('status', '=', 'waiting')
+        .where('status', '=', 'WAITING')
         .select('section')
         .distinct(),
     )

@@ -289,9 +289,9 @@ importers:
 
   packages/database:
     dependencies:
-      '@app/booking':
+      '@app/contracts':
         specifier: workspace:*
-        version: link:../booking
+        version: link:../contracts
       '@app/core-db':
         specifier: workspace:*
         version: link:../../core/db
