@@ -16,7 +16,8 @@
     "enums": "node tools/db-enums/src/main.ts",
     "test:unit": "pnpm -r --if-present test:unit",
     "test": "pnpm --filter @app/tests test",
-    "load": "pnpm --filter @app/tests load"
+    "load": "pnpm --filter @app/tests load",
+    "stack:env": "node tools/stack/src/main.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
