@@ -36,7 +36,15 @@ A comment line (`:`) every `LIVE_HEARTBEAT_MS` (15 s) keeps an idle stream from 
 - **A client that does not keep up** (more than 1 MiB unsent) has its stream ended; it reconnects and re-reads.
 - **On shutdown** an instance ends its streams first, so the clients move to the other instance at once.
 
-What is not covered: a publish lost after a commit (Redis down at that moment, or the process dies between the commit and the publish). The seat is then stale on open pages until its next change or the page's next reconnection. The same is true of the hand-off to the workers, which the sweep covers (`settlement-hand-off.md`); here nothing sweeps. The fix, if it matters, is an outbox read by a relay, or PostgreSQL's logical replication as the source of changes.
+## Known limit: a publish lost after its commit (owner, 2026-12-15)
+
+The publish runs after the commit, outside the transaction, so a change can commit and never be announced. Open pages then show the seats as they were until the seat's next change or the page's next reconnection. Accepted for now:
+
+- **It is display only.** The database still decides every seat: a page that shows a taken seat as free gets `409 SEAT_UNAVAILABLE` when it tries to hold it, and R1 is untouched.
+- **The window is a process that dies between its commit and its publish.** Redis being down is caught up already: no hold can be created then (the rate limit runs on Redis, before the hold's transaction or inside it) and no worker runs (BullMQ is on Redis). Confirm, cancel, and joining or leaving the waitlist use no Redis before they commit, so they can still commit and lose their announcement, but every API instance's subscriber lost Redis too, and when it is back it sends `sync` to all its viewers, who re-read everything.
+- **Nothing sweeps it**, unlike the hand-off to the workers (`settlement-hand-off.md`), whose lost jobs the sweep recovers.
+
+**The fix: a transactional outbox.** Each transaction inserts its change into an outbox table in the same commit, and a relay publishes the rows and marks them sent. A change is then announced if and only if it committed, at least once. Listeners already re-read the named seats, so a repeated announcement does no harm. PostgreSQL's logical replication as the source of changes is the alternative with no table.
 
 ## nginx
 
