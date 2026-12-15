@@ -7,20 +7,27 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seededEventId } from '../support/api.ts';
 import { openDatabase, resetBookingState } from '../support/db.ts';
 import { claimsOf, seedHold, seedWaitingEntry } from '../support/holds.ts';
+import { connectWorkers, type Workers } from '../support/workers.ts';
 
 // The shared hold lifecycle in @app/seats, called the way the API and the workers will call it,
 // against the real database: how a hold begins, takes over ended claims, and leaves ACTIVE once.
+// The workers are paused: their sweep would settle the ended holds these tests read.
 describe('hold lifecycle', () => {
   let db: Db;
+  let workers: Workers;
   let eventId: string;
 
   beforeAll(async () => {
     db = openDatabase();
+    workers = connectWorkers();
+    await workers.pause();
     eventId = await seededEventId();
   });
   beforeEach(() => resetBookingState(db));
   afterAll(async () => {
     await resetBookingState(db);
+    await workers.resume();
+    await workers.close();
     await db.destroy();
   });
 

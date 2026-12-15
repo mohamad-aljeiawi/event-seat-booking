@@ -6,17 +6,26 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { api, seededEventId, type ApiResponse } from '../support/api.ts';
 import { openDatabase, resetBookingState } from '../support/db.ts';
 import { seedHold, seedWaitingEntry } from '../support/holds.ts';
+import { connectWorkers, type Workers } from '../support/workers.ts';
 
 // POST /events/:eventId/waitlist and DELETE /waitlist/:entryId (ASSUMPTIONS 2.2 to 2.4, 2.9, 2.10).
+// The workers are paused: their sweep would settle the ended holds these tests count seats by.
 describe('waitlist', () => {
   let db: Db;
+  let workers: Workers;
   let eventId: string;
 
   beforeAll(async () => {
     db = openDatabase();
+    workers = connectWorkers();
+    await workers.pause();
     eventId = await seededEventId();
   });
-  afterAll(() => db.destroy());
+  afterAll(async () => {
+    await workers.resume();
+    await workers.close();
+    await db.destroy();
+  });
   beforeEach(() => resetBookingState(db));
 
   const join = (userId: string | null, body: unknown) =>

@@ -5,20 +5,27 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { api, seededEventId } from '../support/api.ts';
 import { openDatabase, resetBookingState } from '../support/db.ts';
 import { seedHold, seedWaitingEntry } from '../support/holds.ts';
+import { connectWorkers, type Workers } from '../support/workers.ts';
 
 // One definition of availability (seat_states), as GET /events/:eventId/seats shows it to the
 // holder and to everyone else, by the database clock (ASSUMPTIONS 2.5).
+// The workers are paused: their sweep would settle the ended holds these tests read.
 describe('seat availability', () => {
   let db: Db;
+  let workers: Workers;
   let eventId: string;
 
   beforeAll(async () => {
     db = openDatabase();
+    workers = connectWorkers();
+    await workers.pause();
     eventId = await seededEventId();
   });
   beforeEach(() => resetBookingState(db));
   afterAll(async () => {
     await resetBookingState(db);
+    await workers.resume();
+    await workers.close();
     await db.destroy();
   });
 

@@ -1,38 +1,38 @@
 import type { Db } from '@app/database';
 import {
-  createSettlementQueue,
   enqueueExpiry,
   holdsAwaitingSettlement,
   settleJobId,
   SWEEP_GRACE_SECONDS,
   type SettlementQueue,
 } from '@app/settlement';
-import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { seededEventId } from '../support/api.ts';
 import { openDatabase, resetBookingState } from '../support/db.ts';
-import { env } from '../support/env.ts';
 import { seedHold } from '../support/holds.ts';
+import { connectWorkers, type Workers } from '../support/workers.ts';
 
-// The hand-off from "a hold ended" to the workers: the expiry job and the recovery query.
+// The hand-off from "a hold ended" to the workers: the expiry job and the recovery query. The
+// workers are paused: the sweep would settle the holds the recovery query is asked about.
 describe('settlement hand-off', () => {
   let db: Db;
-  let redis: Redis;
+  let workers: Workers;
   let queue: SettlementQueue;
   let eventId: string;
 
   beforeAll(async () => {
     db = openDatabase();
-    redis = new Redis(env.redisUrl, { maxRetriesPerRequest: null });
-    queue = createSettlementQueue(redis);
+    workers = connectWorkers();
+    await workers.pause();
+    queue = workers.queue;
     eventId = await seededEventId();
   });
   beforeEach(() => resetBookingState(db));
   afterAll(async () => {
     await resetBookingState(db);
-    await queue.close();
-    redis.disconnect();
+    await workers.resume();
+    await workers.close();
     await db.destroy();
   });
 

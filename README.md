@@ -45,6 +45,7 @@ packages/database    the schema: migrations (plain SQL), table and enum types, t
 packages/events      reads the events
 packages/seats       who has each seat now (the seat_states view), the seat map, and how a hold begins and ends
 packages/settlement  the hand-off from an ended hold to the workers: queue, job ids, recovery query
+packages/release     what a worker does with an ended hold: expire it, release its seats, offer them to the waitlist
 apps/api             NestJS HTTP API
 apps/worker          NestJS background worker
 apps/web             Next.js page

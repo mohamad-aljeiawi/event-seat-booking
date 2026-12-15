@@ -122,6 +122,9 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 - Search order: rows 1 to 10, lowest seat numbers first. The first run of `count` consecutive free seats is used.
 - If no row has such a run, the offer takes any free seats in the section, nearest rows and lowest numbers first.
 - Each released seat goes to at most one entry, and each entry gets at most one offer (R7).
+- **One release can produce several offers, in join order.** After an offer, the next entries are checked against the free seats that are left, and every entry that still fits gets its own offer. Only the seats nobody fits go back on sale. Example: 6 seats are released in B and the queue is Ann (2), then Bob (4): Ann is offered 2 and Bob 4 (owner, 2026-12-15).
+
+**Why:** Released seats never go on sale while someone in the queue still fits them. Stopping after the first offer would put the rest on sale to anyone who arrives now, ahead of the people who waited.
 
 ### 2.7 When nobody in the queue fits
 

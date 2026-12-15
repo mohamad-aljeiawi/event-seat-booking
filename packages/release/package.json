@@ -1,0 +1,25 @@
+{
+  "name": "@app/release",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 4,
+    "runtime": "server"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@app/booking": "workspace:*",
+    "@app/database": "workspace:*",
+    "@app/seats": "workspace:*",
+    "@app/settlement": "workspace:*",
+    "kysely": "0.29.9"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5"
+  }
+}
