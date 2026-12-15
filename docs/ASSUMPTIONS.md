@@ -47,6 +47,14 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 
 **Why:** The task does not ask for it, and a buyer who wants many seats is free to buy them. A per-user total limit is listed under "what we would do next" as protection against resellers.
 
+### 1.4 Cancelling a hold whose time has passed
+
+**Task says:** `DELETE /holds/:holdId` answers `204`, `404 HOLD_NOT_FOUND` or `409 HOLD_NOT_ACTIVE`. It does not say what happens to a hold whose `expiresAt` has passed but that no worker has marked expired yet.
+
+**Decision:** `409 HOLD_NOT_ACTIVE`, the code the task lists for this endpoint. Nothing changes. Confirming the same hold answers `409 HOLD_EXPIRED`, as the task lists for confirm (owner, 2026-12-15).
+
+**Why:** A hold is expired the moment the database clock passes `expiresAt` (2.5), whether or not a worker has marked it yet, so it is no longer active. There is nothing left to cancel: its seats are already free, or held back for the queue.
+
 ---
 
 ## 2. Waitlist and offers
@@ -98,8 +106,9 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 - A hold is expired the moment the database clock passes its `expiresAt`, even if no worker has processed it yet. Confirm rejects it from that moment (R4, R5).
 - If the section has at least one `waiting` entry, the released seats **are not shown or sold as free** until the worker has handled them. They stay unavailable (shown as `held` to everyone) until they either become an offer or go back on sale.
 - If the section has no waiting entries, the released seats are free at once: from the moment the database clock passes `expiresAt`, before any worker runs. The seat map shows them `free`, and a new hold may take them; that hold's own transaction releases the expired hold's claim on them first. No worker is needed for a seat to go back on sale.
+- **A hold and a waitlist join at the same moment, on a section with no queue:** the first to commit wins. If the hold commits first, the buyer keeps the seats. If the join commits first, the seats are held back for the queue from then on (owner, 2026-12-15).
 
-**Why:** Without this, there is a window of a second or two after a release in which a new buyer can take seats that belong to the queue. That buyer would win a race the queue was meant to prevent, and the person who waited would lose their turn. Holding the seats back keeps the order of the queue fair.
+**Why:** Without this, there is a window of a second or two after a release in which a new buyer can take seats that belong to the queue. That buyer would win a race the queue was meant to prevent, and the person who waited would lose their turn. Holding the seats back keeps the order of the queue fair. In the race between a hold and a join, the buyer who commits first takes nobody's turn: the queue did not exist at the moment the seats were released, so they were free for anyone.
 
 ### 2.6 Which seats an offer gets
 
