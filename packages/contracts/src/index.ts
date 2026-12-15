@@ -19,7 +19,14 @@ export {
   type Seat,
   type SeatStatus,
 } from './events.ts';
-export { HEADERS, USER_ID_MAX_LENGTH, userIdSchema } from './headers.ts';
+export {
+  decodeUserId,
+  encodeUserId,
+  HEADERS,
+  USER_ID_MAX_LENGTH,
+  userIdSchema,
+  type DecodedUserId,
+} from './headers.ts';
 export { healthResponseSchema, type HealthResponse } from './health.ts';
 export {
   confirmHoldResponseSchema,

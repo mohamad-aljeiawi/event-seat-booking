@@ -1,4 +1,4 @@
-import { eventListSchema, HEADERS, type Event } from '@app/contracts';
+import { encodeUserId, eventListSchema, HEADERS, type Event } from '@app/contracts';
 import { DEFAULT_LOCALE, messages } from '@app/i18n';
 
 import { API_INTERNAL_URL, SERVER_USER_ID } from '../setup.ts';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 async function loadEvent(): Promise<Event | undefined> {
   try {
     const response = await fetch(`${API_INTERNAL_URL}/events`, {
-      headers: { [HEADERS.userId]: SERVER_USER_ID },
+      headers: { [HEADERS.userId]: encodeUserId(SERVER_USER_ID) },
       cache: 'no-store',
     });
     if (!response.ok) return undefined;

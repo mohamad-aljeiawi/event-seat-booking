@@ -4,12 +4,15 @@ import {
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
-import { AppError, HEADERS, USER_ID_MAX_LENGTH, userIdSchema } from '@app/contracts';
+import { AppError, decodeUserId, HEADERS } from '@app/contracts';
 import type { Request } from 'express';
 
 type RequestWithUser = Request & { userId?: string };
 
-/** Every request names its user in X-User-Id: any non-empty string up to 50 characters. */
+/**
+ * Every request names its user in X-User-Id: percent-encoded UTF-8, 1 to 50 characters once
+ * decoded. The decoded value is the user id everywhere after this guard.
+ */
 @Injectable()
 export class UserIdGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
@@ -17,13 +20,9 @@ export class UserIdGuard implements CanActivate {
     const value = request.headers[HEADERS.userId];
     if (typeof value !== 'string' || value.length === 0)
       throw new AppError('INVALID_REQUEST', {}, 'the X-User-Id header is missing');
-    if (!userIdSchema.safeParse(value).success)
-      throw new AppError(
-        'INVALID_REQUEST',
-        {},
-        `X-User-Id must be 1 to ${USER_ID_MAX_LENGTH} characters`,
-      );
-    request.userId = value;
+    const decoded = decodeUserId(value);
+    if (!decoded.ok) throw new AppError('INVALID_REQUEST', {}, decoded.reason);
+    request.userId = decoded.userId;
     return true;
   }
 }

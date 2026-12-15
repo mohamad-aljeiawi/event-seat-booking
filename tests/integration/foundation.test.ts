@@ -54,6 +54,26 @@ describe('foundation: the services docker compose started', () => {
     expect(status).toBe(200);
   });
 
+  it('decodes a percent-encoded X-User-Id and counts the decoded characters', async () => {
+    for (const name of ['محمد الجعيوي', '山田太郎', 'José', '🎟️', 'ع'.repeat(50), 'Alice Smith']) {
+      const { status } = await api('GET', '/events', { userId: name });
+      expect(status, name).toBe(200);
+    }
+    const { status } = await api('GET', '/events', { userId: 'ع'.repeat(51) });
+    expect(status).toBe(400);
+  });
+
+  it('refuses an X-User-Id that is not valid percent-encoding', async () => {
+    for (const raw of ['%E0%A4%A', '%ZZ', '100%', '%ED%A0%80', '%00']) {
+      const { status, body } = await api('GET', '/events', {
+        userId: null,
+        headers: { 'x-user-id': raw },
+      });
+      expect(status, raw).toBe(400);
+      expect(errorBodySchema.parse(body).error.code).toBe('INVALID_REQUEST');
+    }
+  });
+
   it('answers an unknown event with EVENT_NOT_FOUND', async () => {
     for (const id of ['not-a-uuid', '00000000-0000-4000-8000-000000000000']) {
       const { status, body } = await api('GET', `/events/${id}`, { userId: 'tests' });

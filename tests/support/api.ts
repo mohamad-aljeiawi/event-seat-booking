@@ -1,4 +1,4 @@
-import { eventListSchema, HEADERS } from '@app/contracts';
+import { encodeUserId, eventListSchema, HEADERS } from '@app/contracts';
 
 import { env } from './env.ts';
 
@@ -13,7 +13,7 @@ export interface ApiResponse {
 }
 
 export interface RequestOptions {
-  /** The X-User-Id header; `null` sends none. */
+  /** The user, sent percent-encoded in X-User-Id as the page sends it; `null` sends none. */
   userId: string | null;
   body?: unknown;
   headers?: Record<string, string>;
@@ -29,7 +29,7 @@ export async function api(
   const response = await fetch(`${env.apiUrl}${path}`, {
     method,
     headers: {
-      ...(userId === null ? {} : { [HEADERS.userId]: userId }),
+      ...(userId === null ? {} : { [HEADERS.userId]: encodeUserId(userId) }),
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...headers,
     },

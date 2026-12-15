@@ -4,7 +4,7 @@ The wire contract between the API and its clients (the web page, the tests, the 
 
 Surface, one file per area:
 
-- `headers.ts`: header names, `userIdSchema` (1 to 50 characters).
+- `headers.ts`: header names; `encodeUserId` (what the page sends: the name as percent-encoded UTF-8) and `decodeUserId` (what the API reads: decode, then 1 to 50 characters, no control characters); `userIdSchema` for a decoded id.
 - `errors.ts`: `ERROR_STATUS` (code → HTTP status), `ErrorCode`, `ErrorDetails`, `errorBodySchema`, `AppError` (a code and its details; the text comes from `@app/i18n`).
 - `events.ts`: seat id and section shapes, `GET /events`, `GET /events/:eventId`, `GET /events/:eventId/seats`.
 - `holds.ts`: `POST /events/:eventId/holds`, `POST /holds/:holdId/confirm`.
