@@ -13,19 +13,25 @@ import { clearRateLimits, openRedis } from '../support/redis.ts';
 import { connectWorkers } from '../support/workers.ts';
 
 // The brief's load scenario (section 7): 1,000 users start within one minute; each holds 1 to 4
-// random free seats and confirms if the hold succeeds. Usage: pnpm load [--seed <n>]
+// random free seats and confirms if the hold succeeds. Usage: pnpm load [--seed <n>] [--window <s>]
 
 const USERS = 1000;
-const START_WINDOW_MS = 60_000;
+const DEFAULT_WINDOW_SECONDS = 5;
 const REQUEST_TIMEOUT_MS = 30_000;
 const RESULTS_FILE = fileURLToPath(new URL('../../docs/load-results.md', import.meta.url));
 
 /** Refusals that are the booking rules working as designed under contention. */
 const EXPECTED = new Set(['SEAT_UNAVAILABLE', 'SEAT_GAP']);
 
-const { values: args } = parseArgs({ options: { seed: { type: 'string' } } });
+const { values: args } = parseArgs({
+  options: { seed: { type: 'string' }, window: { type: 'string' } },
+});
 const seed = args.seed === undefined ? Math.floor(Math.random() * 2 ** 32) : Number(args.seed);
 if (!Number.isInteger(seed) || seed < 0) throw new Error('--seed must be a whole number ≥ 0');
+// Every user starts at a random moment within this window: a sales-opening burst by default.
+const windowSeconds = Number(args.window ?? DEFAULT_WINDOW_SECONDS);
+if (!(windowSeconds >= 0 && windowSeconds <= 60))
+  throw new Error('--window must be a number of seconds from 0 to 60');
 
 /** mulberry32: a small seeded generator, so a seed repeats every random choice. */
 function random(state: number): () => number {
@@ -104,7 +110,7 @@ async function request(
 async function user(index: number, eventId: string, runTag: string): Promise<void> {
   const next = random(seed + Math.imul(index, 0x9e3779b9));
   const userId = `load-${runTag}-${index}`;
-  await new Promise((resolve) => setTimeout(resolve, next() * START_WINDOW_MS));
+  await new Promise((resolve) => setTimeout(resolve, next() * windowSeconds * 1000));
 
   const seats = await request('GET seats', 'GET', `/events/${eventId}/seats`, userId);
   if (seats.status !== 200) return;
@@ -112,8 +118,9 @@ async function user(index: number, eventId: string, runTag: string): Promise<voi
     .parse(seats.body)
     .filter((s) => s.status === 'free')
     .map((s) => s.seatId);
-  const count = 1 + Math.floor(next() * 4);
-  if (free.length < count) {
+  // Fewer free seats than wanted: the user takes what is left, up to the count they wanted.
+  const count = Math.min(1 + Math.floor(next() * 4), free.length);
+  if (count === 0) {
     soldOut += 1;
     return;
   }
@@ -194,7 +201,7 @@ try {
     'and idempotency record, cleared the rate limits and resumed the workers. Every seat started free.',
     '',
     `- Seed: \`${seed}\` (repeat the random choices with \`pnpm load --seed ${seed}\`; the races between users still differ)`,
-    `- Users: ${USERS}, each with its own id, starting at random moments within ${START_WINDOW_MS / 1000} s`,
+    `- Users: ${USERS}, each with its own id, starting at random moments within a window of ${windowSeconds} s (\`--window\`)`,
     `- Requests answered per API instance: ${[...instances].map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`,
     '',
     '## Result',
@@ -206,7 +213,7 @@ try {
     `| Failed requests | ${[...failures.values()].reduce((a, b) => a + b, 0)} of ${samples.length}: ${faults} real faults, ${unexpected} unexpected, the rest expected |`,
     `| 95th percentile response time | **${ms(p95(samples.map((s) => s.ms)))}** over all ${samples.length} requests |`,
     `| Total run time | **${(totalMs / 1000).toFixed(1)} s** |`,
-    `| Users who found too few free seats to try | ${soldOut} |`,
+    `| Users who found the event sold out (no free seat, no hold sent) | ${soldOut} |`,
     '',
     'Double bookings are counted by SQL on the rows, not from the responses: every seat with more',
     'than one live claim (a confirmed hold, or an active hold before its expiry).',
