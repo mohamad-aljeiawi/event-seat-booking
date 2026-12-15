@@ -28,7 +28,7 @@ Without the header the API answers `400 INVALID_REQUEST`. The brief says "Every 
 
 ### The tests, the load script and the chaos script
 
-All three run against the stack that `docker compose up` started. Run them either way:
+All three run against the stack that `docker compose up` started, so start it first (`docker compose up --build -d`) and wait until it is up. Run them either way:
 
 | What                                         | Docker only                                      | From the host (Node.js 24, pnpm 12) | Takes         |
 | -------------------------------------------- | ------------------------------------------------ | ----------------------------------- | ------------- |
@@ -37,7 +37,7 @@ All three run against the stack that `docker compose up` started. Run them eithe
 | The chaos load script, quick                 | `docker compose run --rm tests load:chaos quick` | `pnpm load:chaos quick`             | about 2 min   |
 | The chaos load script, long                  | `docker compose run --rm tests load:chaos long`  | `pnpm load:chaos long`              | about 12 min  |
 
-- **Docker only.** `tests` is a compose service behind a profile, so `docker compose up` does not start it. Its image is built on first use from the same build stage as the API, which takes seconds once the stack is built. It reaches nginx, PostgreSQL and Redis on the compose network. The load scripts write their reports into your `docs/` folder. After pulling new code, rebuild it with `docker compose build tests`.
+- **Docker only.** `tests` is a compose service behind a profile, so `docker compose up` does not start it, and it does not start or touch the stack either. Its image is built on first use from the same build stage as the API, which takes seconds once the stack is built. It reaches nginx, PostgreSQL and Redis on the compose network. The load scripts write their reports into your `docs/` folder. After pulling new code, rebuild it with `docker compose build tests`.
 - **From the host.** Install pnpm with `npm install --global pnpm@12`. The tests also reach PostgreSQL on `localhost:55432` and Redis on `localhost:56379`. We use uncommon ports so the tests never reach a PostgreSQL or Redis already installed on your machine. If those ports are taken too, `pnpm stack:env 1` moves the whole stack (API 8180, page 3100, PostgreSQL 55532, Redis 56479) for compose, the tests and the load scripts at once. `pnpm stack:env off` goes back.
 - **`pnpm load`** resets the bookings first (every seat starts free) and starts 1,000 users within 5 seconds (`--window <s>`, up to 60, spreads them out). It prints the brief's five figures and writes [`docs/load-results.md`](docs/load-results.md).
 - **`pnpm load:chaos`** is a second script on top of the brief's: a crowd that behaves like real people. They double-click, lose their connection, open two tabs, walk away from holds, spam, try to confirm other people's holds and send malformed requests. It was written black-box from the docs and the contracts alone. It checks the rules in database snapshots during the run and after the workers settle, then writes [`docs/chaos-results.md`](docs/chaos-results.md), and exits 1 if any check fails. It does not reset anything, so run it on a fresh stack: `docker compose down -v`, then `docker compose up -d`. `long` lasts past the 10-minute expiry, so real expiries hand seats to the waitlist.
