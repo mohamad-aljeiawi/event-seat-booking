@@ -3,12 +3,14 @@ import { fileURLToPath } from 'node:url';
 
 import type { ErrorCode } from '@app/contracts';
 import { LOCALES, messages, type Locale } from '@app/i18n';
-import { chromium, type Page } from 'playwright';
+import { createSettlementQueue, enqueueExpiry } from '@app/settlement';
+import { chromium, type Browser, type Page } from 'playwright';
 
 import { api, seededEventId } from '../support/api.ts';
 import { openDatabase, resetBookingState } from '../support/db.ts';
 import { env } from '../support/env.ts';
 import { seedHold, seedWaitingEntry } from '../support/holds.ts';
+import { announce } from '../support/live.ts';
 import { clearRateLimits, openRedis } from '../support/redis.ts';
 
 // The page's main states in each language, driven headless against the running stack. Every
@@ -21,11 +23,13 @@ const USER: Record<Locale, string> = { en: 'Alice', ar: 'محمد' };
 
 const db = openDatabase();
 const redis = openRedis();
+const queue = createSettlementQueue(redis);
 const eventId = await seededEventId();
 
 interface Scene {
   name: string;
-  run(page: Page, locale: Locale, user: string): Promise<void>;
+  /** `file`: this scene's screenshot path without `.png`, for a scene that saves a second one. */
+  run(page: Page, locale: Locale, user: string, file: string): Promise<void>;
 }
 
 const t = (locale: Locale) => messages[locale];
@@ -69,6 +73,25 @@ async function fillSection(section: string, except: readonly string[] = []): Pro
     }
 }
 
+/** A page of its own, as another person in another browser: its own name and storage. */
+async function openPage(browser: Browser, locale: Locale, name: string): Promise<Page> {
+  const context = await browser.newContext({
+    viewport: { width: 1400, height: 900 },
+    timezoneId: 'Asia/Dubai',
+  });
+  await context.addInitScript(
+    ([n, lang]) => {
+      localStorage.setItem('esb.locale', lang);
+      localStorage.setItem('esb.name', n);
+    },
+    [name, locale] as const,
+  );
+  const page = await context.newPage();
+  await page.goto(env.webUrl);
+  await seat(page, 'A-1-1').waitFor();
+  return page;
+}
+
 async function holdViaApi(userId: string, seatIds: string[]): Promise<string> {
   const response = await api('POST', `/events/${eventId}/holds`, { userId, body: { seatIds } });
   if (response.status !== 201) throw new Error(`hold for ${userId}: ${response.status}`);
@@ -94,6 +117,12 @@ const scenes: Scene[] = [
         status: 'CONFIRMED',
       });
       await seedHold(db, { eventId, userId: user, seatIds: ['A-3-5', 'A-3-6'] });
+      // Seeded rows are announced as the API announces its own commits.
+      await announce(redis, {
+        eventId,
+        seatIds: ['A-1-1', 'A-1-2', 'A-2-3', 'A-2-4', 'B-1-1', 'B-1-2', 'A-3-5', 'A-3-6'],
+        userIds: [user],
+      });
       await page.getByText(t(locale).hold.title).first().waitFor();
     },
   },
@@ -104,12 +133,15 @@ const scenes: Scene[] = [
   {
     name: 'expired',
     run: async (page, locale, user) => {
-      await seedHold(db, {
+      const holdId = await seedHold(db, {
         eventId,
         userId: user,
         seatIds: ['A-4-1', 'A-4-2'],
         expiresInSeconds: 4,
       });
+      await announce(redis, { eventId, seatIds: ['A-4-1', 'A-4-2'], userIds: [user] });
+      // Its expiry job, as the API would add it: the workers end it and tell the page.
+      await enqueueExpiry(queue, db, holdId);
       await page.getByText(t(locale).hold.title).first().waitFor();
       await page.getByRole('status').filter({ hasText: 'A-4-1' }).waitFor({ timeout: 15_000 });
     },
@@ -236,6 +268,26 @@ const scenes: Scene[] = [
       await page.getByText('D-1-2').first().waitFor();
     },
   },
+  {
+    name: 'live-update',
+    run: async (page, locale, _user, file) => {
+      // Another person holds two seats on a page of their own: this page shows them held within
+      // 2 seconds, by server push, without a reload.
+      const second = await openPage(browser, locale, locale === 'ar' ? 'سارة' : 'Sara');
+      try {
+        await select(second, 'A-6-4', 'A-6-5');
+        await button(second, t(locale).seats.hold).click();
+        await second.getByText(t(locale).hold.title).first().waitFor();
+        for (const id of ['A-6-4', 'A-6-5'])
+          await page
+            .locator(`[aria-label="${id}: ${t(locale).seats.held}"]`)
+            .waitFor({ timeout: 2000 });
+        await second.screenshot({ path: `${file}-second-page.png`, fullPage: true });
+      } finally {
+        await second.context().close();
+      }
+    },
+  },
 ];
 
 mkdirSync(OUT, { recursive: true });
@@ -266,7 +318,7 @@ for (const locale of LOCALES) {
     try {
       await page.goto(env.webUrl);
       if (scene.name !== 'name') await seat(page, 'A-1-1').waitFor();
-      await scene.run(page, locale, user);
+      await scene.run(page, locale, user, `${OUT}${file.replace(/\.png$/, '')}`);
       await page.screenshot({ path: `${OUT}${file}`, fullPage: true });
       console.log(`✓ ${file}`);
     } catch (error) {
@@ -279,6 +331,7 @@ for (const locale of LOCALES) {
   }
 }
 await browser.close();
+await queue.close();
 await resetBookingState(db);
 await db.destroy();
 redis.disconnect();
