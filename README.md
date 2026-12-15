@@ -100,7 +100,7 @@ The page gets seat changes by **server push: server-sent events read with `fetch
 
 The work was planned with an AI chat assistant (Claude), then built by Claude Code agents, one task at a time, several in parallel worktrees. The logs are in [`docs/ai-sessions/`](docs/ai-sessions/):
 
-- **The planning chat** (Claude chat, where the task prompts were written): LINK TO THE ORIGINAL CHAT
+- **The planning chat** (Claude chat, where the task prompts were written): [docs/ai-sessions/00-planning-chat.md](docs/ai-sessions/00-planning-chat.md) (the chat was in Arabic; this is an English rendering, not a verbatim export)
 - [`…-planning-sharedcore-foundation.txt`](docs/ai-sessions/2026-12-15-201158-planning-sharedcore-foundation.txt): tasks 01 and 02, the foundation (schema, enums, Docker, nginx) and the shared booking core, with the owner's answers to the agent's questions.
 - `…-task-03a-holds-api.txt`, `…-task-03b-workers.txt`, `…-task-03c-waitlist-endpoints-and-me.txt`, `…-task-03d-web-page.txt`: the four features, built in parallel.
 - `…-task-04-live-seat-updates-by-server-push.txt`, `…-task-05-load-script.txt`, `…-task-06-ui-polish.txt`, `…-task-07-human-chaos-load-test-black-box.txt`.
@@ -149,7 +149,7 @@ Each item gives what the AI did, how it was found, and what changed, with the ev
    - _What changed:_ the corrected reasoning is in 687150c ([live-updates](docs/decisions/live-updates.md), "Known limit").
 10. **Planning AI: it first advised against the gap rule.**
     - _What happened:_ the owner kept the rule as a product decision ([ASSUMPTIONS 1.1](docs/ASSUMPTIONS.md#11-a-hold-may-not-create-a-new-isolated-single-seat)), and later refined it with the agent (planning log, lines 3872 to 3884).
-    - _Evidence:_ the advice itself was given in the planning chat, which is not in this repository, so the repository has no evidence for it. The rule has been in ASSUMPTIONS.md since the first commit (71585dc).
+    - _Evidence:_ the advice is in the planning chat, [docs/ai-sessions/00-planning-chat.md](docs/ai-sessions/00-planning-chat.md), section 5. The rule has been in ASSUMPTIONS.md since the first commit (71585dc).
 
 ## Results
 
