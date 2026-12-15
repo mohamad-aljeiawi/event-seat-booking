@@ -2,6 +2,7 @@
 
 Integration tests and the load script. Both run against the services `docker compose up` started: the API through nginx at http://localhost:8080, PostgreSQL at localhost:55432 and Redis at localhost:56379 (override with `API_URL`, `DATABASE_URL`, `REDIS_URL`). No mocks: every test talks to the real PostgreSQL and Redis.
 
+- With only Docker: `docker compose run --rm tests [test | load | load:chaos quick]` runs the same scripts in a container on the stack's network (`API_URL`, `DATABASE_URL`, `REDIS_URL` point at the services); the results files land in the host's `docs/`.
 - `pnpm test` (from the root): Vitest, `integration/**/*.test.ts`, one file at a time (they share one database).
 - `pnpm load` (from the root): `load/run.ts`, run by Node from source.
 - `pnpm load:chaos [quick|long] [--seed <n>]` (from the root): `load/chaos/run.ts`, a crowd that behaves like real people (double clicks, cut connections, two tabs, walk-aways, spammers, snoopers, malformed requests…), written black-box from `docs/TASK.md`, `docs/ASSUMPTIONS.md`, `@app/contracts` and the migrations. It checks the rules in database snapshots during the run and after the workers settle, and writes its summary to `docs/chaos-results.md`; exit code 1 when a check fails. `quick` takes about 2 minutes, `long` about 12, so real 10-minute expiries hand their seats to the waitlist.
