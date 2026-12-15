@@ -1,28 +1,41 @@
 'use client';
 
+import { TicketIcon, UserRoundPenIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   MAX_SEATS_PER_HOLD,
-  USER_ID_MAX_LENGTH,
   userIdSchema,
   type Event,
   type LiveSeatChange,
   type MeResponse,
   type Seat,
 } from '@app/contracts';
-import { directionOf, LOCALES, messages, seatList, type Locale } from '@app/i18n';
+import { directionOf, messages, seatList, type Locale } from '@app/i18n';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+
+import { ActionBar } from './ActionBar.tsx';
 import { createApi, outcomeUnknown, type Api, type ApiResult } from './api.ts';
 import { BookingsList } from './BookingsList.tsx';
-import { HoldPanel } from './HoldPanel.tsx';
 import { applySeatChanges, subscribeToSeatChanges, type LiveStatus } from './live.ts';
-import { NoticeBox, type Notice } from './NoticeBox.tsx';
-import { SeatMap } from './SeatMap.tsx';
+import { NameForm } from './NameForm.tsx';
+import { NoticeBox, stillTrue, type Notice, type NoticePlace } from './NoticeBox.tsx';
+import { OfferBanner } from './OfferBanner.tsx';
+import { ConnectionIndicator, PageHeader } from './PageHeader.tsx';
+import { SeatMap, SeatMapSkeleton } from './SeatMap.tsx';
 import { storage } from './storage.ts';
-import { box, noticeLook, row } from './styles.ts';
 import { text } from './text.ts';
-import { formatStart } from './time.ts';
 import { WaitlistPanel } from './WaitlistPanel.tsx';
 
 interface Props {
@@ -33,6 +46,10 @@ interface Props {
 
 /** How long after a failed read of the seat map the page reads it again. */
 const READ_RETRY_MS = 2000;
+
+/** How long an info notice shows before it fades, and how long the fade takes. */
+const INFO_MS = 5000;
+const FADE_MS = 500;
 
 const sameSeats = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && [...a].sort().join() === [...b].sort().join();
@@ -48,9 +65,12 @@ export function BookingPage({ event, apiUrl }: Props) {
   const [me, setMe] = useState<MeResponse | undefined>();
   const [selection, setSelection] = useState<string[]>([]);
   const [notice, setNotice] = useState<Notice | undefined>();
+  const [fading, setFading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retryPending, setRetryPending] = useState(false);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [nameOpen, setNameOpen] = useState(false);
+  const [ticketsOpen, setTicketsOpen] = useState(false);
   const [live, setLive] = useState<LiveStatus>('connecting');
   // The full read running now, for one name. `late`: seat changes pushed while it runs, applied on
   // top of it, since the read may predate them.
@@ -164,6 +184,7 @@ export function BookingPage({ event, apiUrl }: Props) {
     ) {
       const ids = previous.seatIds;
       setNotice({
+        place: 'hold',
         kind: 'info',
         render: (l) => text(l, messages[l].hold.expired, { seats: seatList(l, ids) }),
       });
@@ -178,18 +199,48 @@ export function BookingPage({ event, apiUrl }: Props) {
     }
   }, [me, name]);
 
+  // A notice about a state that ended goes: an offer replaces "You joined the waitlist".
+  useEffect(() => {
+    if (me !== undefined) setNotice((n) => (n !== undefined && !stillTrue(n, me) ? undefined : n));
+  }, [me]);
+
+  // An info notice fades after a few seconds; an error stays until the next action.
+  useEffect(() => {
+    setFading(false);
+    if (notice?.kind !== 'info') return;
+    const fade = setTimeout(() => setFading(true), INFO_MS);
+    const end = setTimeout(
+      () => setNotice((n) => (n === notice ? undefined : n)),
+      INFO_MS + FADE_MS,
+    );
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(end);
+    };
+  }, [notice]);
+
   async function run<T>(
     action: () => Promise<ApiResult<T>>,
     onOk: (data: T) => void,
+    place: NoticePlace,
     requested?: string[],
+    section?: string,
   ) {
     setBusy(true);
+    setNotice(undefined);
     const result = await action();
     setBusy(false);
     if (result.ok) onOk(result.data);
-    else if (result.kind === 'network') setNotice({ kind: 'network' });
+    else if (result.kind === 'network') setNotice({ place, kind: 'network' });
     else
-      setNotice({ kind: 'error', error: result.error, requested: requested ?? [], at: Date.now() });
+      setNotice({
+        place,
+        ...(section !== undefined && { section }),
+        kind: 'error',
+        error: result.error,
+        requested: requested ?? [],
+        at: Date.now(),
+      });
     await refresh();
     return result;
   }
@@ -210,6 +261,7 @@ export function BookingPage({ event, apiUrl }: Props) {
         setSelection([]);
         setNotice(undefined);
       },
+      'bar',
       seatIds,
     );
     const unknown = outcomeUnknown(result);
@@ -227,11 +279,13 @@ export function BookingPage({ event, apiUrl }: Props) {
       (booking) => {
         endedHere.current.add(holdId);
         setNotice({
+          place: 'hold',
           kind: 'info',
           render: (l) =>
             text(l, messages[l].hold.confirmed, { seats: seatList(l, booking.seatIds) }),
         });
       },
+      'hold',
     );
     if (!outcomeUnknown(result)) storage.setPendingConfirm(name, undefined);
     if (!result.ok && result.kind === 'error') endedHere.current.add(holdId);
@@ -243,8 +297,9 @@ export function BookingPage({ event, apiUrl }: Props) {
       () => api.cancelHold(holdId),
       () => {
         endedHere.current.add(holdId);
-        setNotice({ kind: 'info', render: (l) => messages[l].hold.cancelled });
+        setNotice({ place: 'hold', kind: 'info', render: (l) => messages[l].hold.cancelled });
       },
+      'hold',
     );
   }
 
@@ -255,10 +310,15 @@ export function BookingPage({ event, apiUrl }: Props) {
       () => {
         setSelection([]);
         setNotice({
+          place: 'bar',
           kind: 'info',
           render: (l) => text(l, messages[l].waitlist.joined, { section }),
+          lasts: (m) => m.waitlist.some((e) => e.status === 'waiting' && e.section === section),
         });
       },
+      'bar',
+      undefined,
+      section,
     );
   }
 
@@ -266,7 +326,8 @@ export function BookingPage({ event, apiUrl }: Props) {
     if (api === undefined) return;
     await run(
       () => api.leaveWaitlist(entryId),
-      () => setNotice({ kind: 'info', render: (l) => messages[l].waitlist.left }),
+      () => setNotice({ place: 'tickets', kind: 'info', render: (l) => messages[l].waitlist.left }),
+      'tickets',
     );
   }
 
@@ -277,6 +338,7 @@ export function BookingPage({ event, apiUrl }: Props) {
     }
     if (selection.length >= MAX_SEATS_PER_HOLD) {
       setNotice({
+        place: 'bar',
         kind: 'info',
         render: (l) => text(l, messages[l].seats.maxReached, { max: MAX_SEATS_PER_HOLD }),
       });
@@ -301,152 +363,207 @@ export function BookingPage({ event, apiUrl }: Props) {
     if (!userIdSchema.safeParse(value).success) return;
     storage.setName(value);
     setName(value);
+    setNameOpen(false);
   }
 
-  if (!ready) return <p>{messages.en.app.loading}</p>;
+  if (!ready)
+    return (
+      <p className="grid min-h-dvh place-items-center text-muted-foreground">
+        {messages.en.app.loading}
+      </p>
+    );
 
   const t = messages[locale];
+  const dir = directionOf(locale);
   const rateLimited =
     notice?.kind === 'error' &&
     notice.error.code === 'RATE_LIMITED' &&
     notice.at + (notice.error.details.retryAfterSeconds ?? 0) * 1000 > Date.now();
-  const draftValid = userIdSchema.safeParse(draft.trim()).success;
-  const start =
-    event === undefined ? undefined : formatStart(locale, event.startsAt, event.timezone);
+  const activeHold = me?.activeHold ?? null;
+  const offer = activeHold?.fromWaitlist === true ? activeHold : null;
+
+  const noticeAt = (...places: NoticePlace[]) =>
+    notice !== undefined && places.includes(notice.place) ? (
+      <NoticeBox
+        locale={locale}
+        notice={notice}
+        seats={seats ?? []}
+        busy={busy}
+        fading={fading}
+        onHold={(ids) => void hold(ids)}
+        onJoinWaitlist={(section, count) => void joinWaitlist(section, count)}
+      />
+    ) : null;
+
+  const tickets = (
+    <div className="space-y-4">
+      <BookingsList locale={locale} bookings={me?.bookings} />
+      <WaitlistPanel
+        locale={locale}
+        entries={me?.waitlist}
+        busy={busy}
+        notice={noticeAt('tickets')}
+        onLeave={(entryId) => void leaveWaitlist(entryId)}
+      />
+    </div>
+  );
 
   return (
-    <main dir={directionOf(locale)} lang={locale}>
-      <div style={{ ...row, justifyContent: 'space-between' }}>
-        <p style={{ margin: 0 }}>{t.app.title}</p>
-        <div style={row} role="group" aria-label={t.app.language}>
-          {LOCALES.map((l) => (
-            <button
-              key={l}
-              type="button"
-              lang={l}
-              aria-pressed={l === locale}
-              onClick={() => chooseLocale(l)}
-            >
-              {messages[l].app.languageName}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {event === undefined || start === undefined ? (
-        <p role="alert" style={noticeLook.error}>
-          {t.event.loadFailed}
-        </p>
-      ) : (
-        <>
-          <h1 style={{ marginBottom: 0 }}>{event.name}</h1>
-          <p>{text(locale, t.event.startsAt, { ...start, timezone: event.timezone })}</p>
-        </>
-      )}
-
-      <form onSubmit={saveName} style={{ ...box, ...row }}>
-        <label htmlFor="name">{t.name.label}</label>
-        <input
-          id="name"
-          value={draft}
-          maxLength={USER_ID_MAX_LENGTH * 2}
-          onChange={(e) => setDraft(e.target.value)}
-          aria-invalid={draft !== '' && !draftValid}
-        />
-        <button type="submit" disabled={!draftValid || draft.trim() === name}>
-          {name === '' ? t.name.save : t.name.change}
-        </button>
-        {name !== '' && <span>{text(locale, t.name.signedInAs, { name })}</span>}
-        {draft !== '' && !draftValid && (
-          <span role="alert">{text(locale, t.name.invalid, { max: USER_ID_MAX_LENGTH })}</span>
+    <div dir={dir} lang={locale} className="flex min-h-dvh flex-col">
+      <PageHeader locale={locale} event={event} onLocale={chooseLocale}>
+        {name !== '' && (
+          <>
+            {event !== undefined && <ConnectionIndicator locale={locale} status={live} />}
+            <div className="flex items-center gap-1 text-sm">
+              <span className="max-w-56 truncate" title={name}>
+                {text(locale, t.name.signedInAs, { name })}
+              </span>
+              <Dialog
+                open={nameOpen}
+                onOpenChange={(open) => {
+                  if (open) setDraft(name);
+                  setNameOpen(open);
+                }}
+              >
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t.name.changeTitle}
+                    title={t.name.changeTitle}
+                  >
+                    <UserRoundPenIcon aria-hidden />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent closeLabel={t.app.close}>
+                  <DialogHeader>
+                    <DialogTitle>{t.name.changeTitle}</DialogTitle>
+                  </DialogHeader>
+                  <NameForm
+                    locale={locale}
+                    name={name}
+                    draft={draft}
+                    onDraft={setDraft}
+                    onSubmit={saveName}
+                  />
+                </DialogContent>
+              </Dialog>
+            </div>
+            {event !== undefined && (
+              <Sheet open={ticketsOpen} onOpenChange={setTicketsOpen}>
+                <SheetTrigger asChild>
+                  <Button type="button" variant="outline" className="xl:hidden">
+                    <TicketIcon aria-hidden />
+                    {t.tickets.title}
+                  </Button>
+                </SheetTrigger>
+                <SheetContent
+                  side={dir === 'rtl' ? 'left' : 'right'}
+                  closeLabel={t.app.close}
+                  className="w-[22rem] max-w-[90vw]"
+                >
+                  <SheetHeader>
+                    <SheetTitle>{t.tickets.title}</SheetTitle>
+                  </SheetHeader>
+                  <div className="overflow-y-auto px-4 pb-4">{tickets}</div>
+                </SheetContent>
+              </Sheet>
+            )}
+          </>
         )}
-      </form>
+      </PageHeader>
 
-      {name === '' && <p style={noticeLook.info}>{t.name.required}</p>}
+      <main className="mx-auto w-full max-w-[96rem] flex-1 space-y-4 px-4 py-6 sm:px-6">
+        {event === undefined && (
+          <Alert variant="destructive" className="border-destructive/30 bg-destructive/5">
+            <AlertDescription className="text-destructive">{t.event.loadFailed}</AlertDescription>
+          </Alert>
+        )}
 
-      {event !== undefined && name !== '' && (
-        <>
-          {notice !== undefined && (
-            <NoticeBox
-              locale={locale}
-              notice={notice}
-              seats={seats ?? []}
-              busy={busy}
-              onHold={(ids) => void hold(ids)}
-              onJoinWaitlist={(section, count) => void joinWaitlist(section, count)}
-            />
-          )}
+        {name === '' ? (
+          <Card className="mx-auto mt-6 w-full max-w-sm">
+            <CardHeader>
+              <CardTitle>
+                <h2 className="text-lg">{t.name.label}</h2>
+              </CardTitle>
+              <CardDescription>{t.name.required}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <NameForm
+                locale={locale}
+                name={name}
+                draft={draft}
+                onDraft={setDraft}
+                onSubmit={saveName}
+                hideLabel
+              />
+            </CardContent>
+          </Card>
+        ) : (
+          event !== undefined && (
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+              <div className="min-w-0 space-y-4">
+                {offer !== null && (
+                  <OfferBanner
+                    locale={locale}
+                    offer={offer}
+                    busy={busy}
+                    notice={noticeAt('hold')}
+                    onConfirm={() => void confirm(offer.holdId)}
+                    onCancel={() => void cancel(offer.holdId)}
+                  />
+                )}
+                {seatsFailed && (
+                  <p role="status" className="text-sm font-medium text-warning">
+                    {t.seats.loadFailed}
+                  </p>
+                )}
+                {seats === undefined ? (
+                  <SeatMapSkeleton locale={locale} event={event} />
+                ) : (
+                  <SeatMap
+                    locale={locale}
+                    event={event}
+                    seats={seats}
+                    selection={selection}
+                    counts={counts}
+                    busy={busy}
+                    onToggle={toggle}
+                    onCount={(section, count) => setCounts({ ...counts, [section]: count })}
+                    onJoin={(section, count) => void joinWaitlist(section, count)}
+                  />
+                )}
+              </div>
+              <aside
+                aria-labelledby="tickets-title"
+                className="hidden space-y-4 xl:sticky xl:top-4 xl:block"
+              >
+                <h2 id="tickets-title" className="text-lg font-semibold">
+                  {t.tickets.title}
+                </h2>
+                {tickets}
+              </aside>
+            </div>
+          )
+        )}
+      </main>
 
-          {me?.activeHold != null && (
-            <HoldPanel
-              locale={locale}
-              hold={me.activeHold}
-              busy={busy}
-              onConfirm={() => void confirm(me.activeHold?.holdId ?? '')}
-              onCancel={() => void cancel(me.activeHold?.holdId ?? '')}
-            />
-          )}
-
-          <div style={{ ...box, ...row }}>
-            <span>
-              {selection.length === 0
-                ? text(locale, t.seats.selectHint, { max: MAX_SEATS_PER_HOLD })
-                : text(
-                    locale,
-                    t.seats.selection,
-                    { count: selection.length, seats: seatList(locale, selection) },
-                    selection.length,
-                  )}
-            </span>
-            <button
-              type="button"
-              disabled={selection.length === 0 || busy || rateLimited}
-              onClick={() => void hold(selection)}
-            >
-              {busy ? t.seats.holding : t.seats.hold}
-            </button>
-            <button
-              type="button"
-              disabled={selection.length === 0 || busy}
-              onClick={() => setSelection([])}
-            >
-              {t.seats.clear}
-            </button>
-            {retryPending && <span role="status">{t.seats.retryPending}</span>}
-          </div>
-
-          {live === 'reconnecting' && (
-            <p role="status" style={noticeLook.info}>
-              {t.live.reconnecting}
-            </p>
-          )}
-          {seatsFailed && <p role="status">{t.seats.loadFailed}</p>}
-          {seats === undefined ? (
-            <p>{t.app.loading}</p>
-          ) : (
-            <SeatMap
-              locale={locale}
-              event={event}
-              seats={seats}
-              selection={selection}
-              onToggle={toggle}
-            />
-          )}
-
-          <WaitlistPanel
-            locale={locale}
-            sections={event.sections}
-            entries={me?.waitlist ?? []}
-            counts={counts}
-            busy={busy}
-            onCount={(section, count) => setCounts({ ...counts, [section]: count })}
-            onJoin={(section, count) => void joinWaitlist(section, count)}
-            onLeave={(entryId) => void leaveWaitlist(entryId)}
-          />
-
-          <BookingsList locale={locale} bookings={me?.bookings ?? []} />
-        </>
+      {name !== '' && event !== undefined && (
+        <ActionBar
+          locale={locale}
+          selection={selection}
+          hold={offer === null ? activeHold : null}
+          busy={busy}
+          rateLimited={rateLimited}
+          retryPending={retryPending}
+          notice={offer === null ? noticeAt('bar', 'hold') : noticeAt('bar')}
+          onHold={() => void hold(selection)}
+          onClear={() => setSelection([])}
+          onConfirm={() => void confirm(activeHold?.holdId ?? '')}
+          onCancel={() => void cancel(activeHold?.holdId ?? '')}
+        />
       )}
-    </main>
+    </div>
   );
 }

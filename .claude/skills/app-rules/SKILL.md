@@ -41,7 +41,8 @@ paths:
 
 ## The page
 
-- Plain styling. Labels from `messages[locale]`; `dir={directionOf(locale)}` on the page; seat ids wrapped so they stay left to right in Arabic (`<bdi dir="ltr">`).
+- Styling is Tailwind CSS and shadcn/ui (`docs/decisions/web-ui.md`). Add a component with `pnpm dlx shadcn@latest add <name>` from `apps/web`, only when the page uses it; no font, image or icon fetched at run time.
+- Labels from `messages[locale]`; `dir={directionOf(locale)}` on the page; spacing and position by logical properties (`ms-`, `pe-`, `start-`, `text-end`), never `left` or `right`; seat ids wrapped so they stay left to right in Arabic (`<bdi dir="ltr">`), and the seat grid stays left to right in both languages.
 - The browser calls the API at `PUBLIC_API_URL` (`http://localhost:8080` by default; CORS allows the page's origin); the Next.js server reaches it at `API_INTERNAL_URL`. Both come from `src/setup.ts`, and follow the ports of an isolated stack.
 - Send the name as `X-User-Id: encodeUserId(name)` (from `@app/contracts`), never raw: a browser refuses non-Latin characters in a header.
 
