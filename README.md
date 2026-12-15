@@ -30,7 +30,7 @@ pnpm load     # the load script against the running services
 pnpm check    # fast checks: format, lint, types, layer boundaries, enum drift
 ```
 
-The tests reach PostgreSQL on localhost:5432 and Redis on localhost:6379. If those ports are taken on your machine, start compose with `POSTGRES_PORT=55432 REDIS_PORT=56379` and run the tests with `DATABASE_URL=postgres://booking:booking@localhost:55432/booking REDIS_URL=redis://localhost:56379`.
+The tests also reach PostgreSQL on localhost:55432 and Redis on localhost:56379, uncommon ports so they never meet a PostgreSQL or Redis already installed on your machine. If those are taken too, start compose with `POSTGRES_PORT=… REDIS_PORT=…` and run the tests with matching `DATABASE_URL` and `REDIS_URL`.
 
 To start again from an empty database: `docker compose down -v`.
 

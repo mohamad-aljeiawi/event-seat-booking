@@ -1,6 +1,6 @@
 # @app/tests
 
-Integration tests and the load script. Both run against the services `docker compose up` started: the API through nginx at http://localhost:8080, PostgreSQL at localhost:5432 and Redis at localhost:6379 (override with `API_URL`, `DATABASE_URL`, `REDIS_URL`). No mocks: every test talks to the real PostgreSQL and Redis.
+Integration tests and the load script. Both run against the services `docker compose up` started: the API through nginx at http://localhost:8080, PostgreSQL at localhost:55432 and Redis at localhost:56379 (override with `API_URL`, `DATABASE_URL`, `REDIS_URL`). No mocks: every test talks to the real PostgreSQL and Redis.
 
 - `pnpm test` (from the root): Vitest, `integration/**/*.test.ts`, one file at a time (they share one database).
 - `pnpm load` (from the root): `load/run.ts`, run by Node from source.
