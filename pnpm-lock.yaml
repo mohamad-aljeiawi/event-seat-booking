@@ -539,6 +539,9 @@ importers:
       '@app/database':
         specifier: workspace:*
         version: link:../packages/database
+      '@app/holds':
+        specifier: workspace:*
+        version: link:../packages/holds
       '@app/seats':
         specifier: workspace:*
         version: link:../packages/seats
