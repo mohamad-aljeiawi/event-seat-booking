@@ -1,6 +1,15 @@
 import type { Db } from '@app/database';
 import { settleHold } from '@app/release';
-import { enqueueExpiry, enqueueSettle, settleJobId, SWEEP_GRACE_SECONDS } from '@app/settlement';
+import {
+  enqueueExpiry,
+  enqueueSettle,
+  PAUSE_CHECK_MS,
+  PAUSE_LEASE_KEY,
+  PAUSE_LEASE_MS,
+  pauseSettlement,
+  settleJobId,
+  SWEEP_GRACE_SECONDS,
+} from '@app/settlement';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -9,6 +18,8 @@ import { openDatabase, resetBookingState } from '../support/db.ts';
 import { seedHold, seedWaitingEntry } from '../support/holds.ts';
 import { bookSectionExcept, entryOutcomes } from '../support/offers.ts';
 import { connectWorkers, waitFor, type Workers } from '../support/workers.ts';
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The two worker processes `docker compose up` started, end to end: jobs reach them through the
 // queue, and the sweep finds what no job covers. Nothing here runs worker logic itself, except
@@ -122,5 +133,45 @@ describe('the running workers', () => {
     expect(await entryOutcomes(db, eventId)).toMatchObject([
       { user: 'ann', status: 'OFFERED', offered: ['D-6-1', 'D-6-2'] },
     ]);
+  });
+
+  describe('a pause of the workers', () => {
+    async function cancelledHold(seatId: string): Promise<string> {
+      return seedHold(db, { eventId, userId: 'alice', seatIds: [seatId], status: 'CANCELLED' });
+    }
+
+    it('ends by itself when nobody renews its lease, as after a killed test run', async () => {
+      const holdId = await cancelledHold('E-6-1');
+      // What a run killed while paused leaves behind: a lease that nobody renews.
+      await pauseSettlement(workers.queue, workers.redis);
+      const paused = performance.now();
+      await enqueueSettle(workers.queue, 'cancel', holdId);
+      await pause(1_000);
+      expect(await hold(holdId)).toMatchObject({ claims: 1 });
+
+      await waitFor(
+        async () => ((await workers.queue.isPaused()) ? undefined : true),
+        PAUSE_LEASE_MS + PAUSE_CHECK_MS + 3_000,
+        'the workers to resume by themselves',
+      );
+      expect(performance.now() - paused).toBeGreaterThanOrEqual(PAUSE_LEASE_MS - 100);
+      expect(await workers.redis.exists(PAUSE_LEASE_KEY)).toBe(0);
+      // The job added during the pause runs once they resume.
+      expect(await settled(holdId, 5_000)).toMatchObject({ status: 'CANCELLED', claims: 0 });
+    });
+
+    it('lasts past its lease while the test that paused renews it', async () => {
+      const holdId = await cancelledHold('E-6-2');
+      await workers.pause();
+      try {
+        await enqueueSettle(workers.queue, 'cancel', holdId);
+        await pause(PAUSE_LEASE_MS + 2 * PAUSE_CHECK_MS);
+        expect(await workers.queue.isPaused()).toBe(true);
+        expect(await hold(holdId)).toMatchObject({ claims: 1 });
+      } finally {
+        await workers.resume();
+      }
+      expect(await settled(holdId, 5_000)).toMatchObject({ claims: 0 });
+    });
   });
 });
