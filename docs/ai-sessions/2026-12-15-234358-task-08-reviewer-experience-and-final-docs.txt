@@ -1,0 +1,1661 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~\Desktop\projects\event-seat-booking
+
+
+❯ # Task 08: Reviewer experience and final docs                                 
+                                                                                
+  ## Context                                                                    
+                                                                                
+  Read CLAUDE.md, docs/TASK.md (sections 6 to 8 above all),                     
+  docs/ASSUMPTIONS.md, the decisions folder and the skills first. All features  
+  are built, merged and verified. This task changes no behaviour of the system. 
+  It makes the reviewers' run foolproof and writes the documents they grade.    
+                                                                                
+  The reviewers will clone the repo on a clean machine, run docker compose up,  
+  the tests and the load script, then read DESIGN.md, the README, the AI        
+  sessions and "Where the AI was wrong".                                        
+                                                                                
+  ## 1. Reviewer experience                                                     
+                                                                                
+  - Today the tests and the load scripts need Node.js 24 and pnpm 12 on the     
+  host. A reviewer with other versions may fail where we pass. Add a way to run 
+  pnpm test, pnpm load and pnpm load:chaos inside Docker, against the running   
+  stack, with nothing installed but Docker. Keep the host commands working too. 
+  - Prove it: from a fresh clone, run all three through Docker only.            
+  - CLAUDE.md and the test-rules skill still list only the brief's load script. 
+  Add the chaos script.                                                         
+                                                                                
+  ## 2. README                                                                  
+                                                                                
+  Rewrite it for the reviewer, in this order:                                   
+                                                                                
+  - What it is, in two lines.                                                   
+  - **How to run:**                                                             
+    - the app;                                                                  
+    - the tests;                                                                
+    - the load script;                                                          
+    - the chaos script;                                                         
+    - each both with Docker only and from the host, with how long each takes;   
+    - how to call /health with the X-User-Id header, and why the header is      
+  required there too.                                                           
+  - **Assumptions:** a short summary of the main decisions, linking to          
+  docs/ASSUMPTIONS.md for the full list with reasons.                           
+  - **What we skipped and why:**                                                
+    - login and payments (out of scope);                                        
+    - impersonation, since with no login anyone can send another name;          
+    - the transactional outbox for lost publishes;                              
+    - cleanup of idempotency records older than 24 hours;                       
+    - a per-user limit on total bookings;                                       
+    - anything else you find in the decision records.                           
+  - **What we would do next with more time.**                                   
+  - **Live updates:** which transport and why (the brief asks for this          
+  explanation).                                                                 
+  - **AI sessions:** where the logs are (docs/ai-sessions/), including the      
+  planning chat. Leave a placeholder line for the link to the original chat,    
+  which I will fill in.                                                         
+  - **"Where the AI was wrong":** use the list below. For each item, say what   
+  the AI did, how it was found, and what changed, with the commit or decision   
+  file as evidence. Find the evidence in the git history and the decisions      
+  folder. Do not invent anything that is not in the history; if you cannot find 
+  evidence for an item, keep the item and say so.                               
+  - **Results:** the latest pnpm load and pnpm load:chaos summaries, or links   
+  to docs/load-results.md and docs/chaos-results.md.                            
+                                                                                
+  Items for "Where the AI was wrong":                                           
+  1. The "never push, never touch main" rule was copied from the reference      
+  project without being adapted, and it contradicted the tasks. Fixed in        
+  CLAUDE.md.                                                                    
+  2. nginx resolved the API addresses only at startup, so after a container was 
+  recreated, all traffic went to one instance. Found by tests.                  
+  3. The web task reported that GET /events/:id/seats returned 404 without      
+  having tested it. When asked for the cause, it admitted the claim was         
+  untested.                                                                     
+  4. The first version of the workers could deadlock: two settlements locked    
+  holds in opposite orders. Found by a new test that hit "deadlock detected".   
+  5. Screenshot scenes passed on the wrong error, because a NOT_FOUND alert     
+  satisfied the check. In another scene, an error was swallowed silently, so    
+  the scene did not do what it claimed.                                         
+  6. The dropped-connection test client waited for the wrong read, which made   
+  the test flaky.                                                               
+  7. The chaos script raised 16 false alarms from its own logic, and one check  
+  was silently skipped while the run still passed. Both were fixed in the       
+  script, and the summary now says whether each check ran.                      
+  8. Planning AI (Claude chat): Task 04 said "live.ts is the only page file     
+  that changes". Followed literally, every push would re-read the whole map for 
+  every viewer, which defeats the reason for push. The coding agent caught it   
+  before building.                                                              
+  9. Planning AI (Claude chat): it argued that with Redis down no request can   
+  commit. The coding agent corrected it: only creating a hold needs Redis,      
+  while confirm, cancel and the waitlist still commit. The decision stood for   
+  another reason the agent found.                                               
+  10. Planning AI (Claude chat): it first advised against the gap rule. I kept  
+  the rule as a product decision.                                               
+                                                                                
+  ## 3. DESIGN.md (at most 2 pages)                                             
+                                                                                
+  The brief's four topics, using what is already in docs/decisions and the task 
+  reports:                                                                      
+                                                                                
+  - **How we prevent double booking, and why:**                                 
+    - the seat as the primary key of hold_seats;                                
+    - one seat_states view as the single definition of availability;            
+    - the lock order and the per-user lock;                                     
+    - why the database, not the application, is the final guarantee.            
+  - **What breaks first at 50,000 seats and 200,000 people, and how to fix      
+  it:**                                                                         
+    - the full re-read on every live connection;                                
+    - nginx connection limits;                                                  
+    - waitlist position re-reads;                                               
+    - section-wide locks in settlement;                                         
+    - idempotency table growth.                                                 
+  - **What to monitor and alert on in production.**                             
+  - **One approach we considered and rejected, and why.** Pick the strongest    
+  from the decision records, for example storing seat status as a column, or    
+  the separate history table for ended holds.                                   
+                                                                                
+  Keep it to 2 pages: link to the decision records instead of repeating them.   
+                                                                                
+  ## 4. Final runs                                                              
+                                                                                
+  On a fresh clone and a fresh stack, through Docker only:                      
+  - pnpm test;                                                                  
+  - pnpm load (keep its output in docs/load-results.md);                        
+  - one quick pnpm load:chaos (keep its output in docs/chaos-results.md).       
+                                                                                
+  ## Limits                                                                     
+                                                                                
+  No change to the system's behaviour. Docs, tooling and the Docker test runner 
+  only. Commit in small steps, merge to main without squashing, and push.       
+                                                                                
+  ## Report back                                                                
+                                                                                
+  - The fresh-clone run outputs.                                                
+  - Anything in the docs you were unsure about.                                 
+  - The final pnpm load summary, which I will paste into the application form.  
+
+● I'll start by reading the project context: the brief, assumptions, decisions,
+  skills, and the current README and test tooling.
+
+  Searched for 2 patterns, read 2 files, listed 2 directories, ran 4 shell commands (ctrl+o to expand)
+
+● Reading done; I'm starting the work now. A background agent will look through
+  the history for evidence on the ten "Where the AI was wrong" items while I
+  build the Docker test runner.
+
+● Explore(Find evidence for AI mistakes)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● I've set up the task worktree. Next I'm adding the Docker test runner: a tests
+  stage in the Dockerfile and a tests compose service behind a profile.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-08\Dockerfile)
+  ⎿  Added 6 lines
+      22  ENV NODE_ENV=production
+      23  USER node
+      24  
+      25 +# pnpm test, pnpm load and pnpm load:chaos with nothing on the 
+         +host but Docker: the same                                      
+      26 +# workspace, dev dependencies included (`docker compose run --r
+         +m tests`).                                                     
+      27 +FROM build AS tests                                            
+      28 +ENTRYPOINT ["pnpm"]                                            
+      29 +CMD ["test"]                                                   
+      30 +                                                               
+      31  # The page: Next.js's self-contained server and nothing else.
+      32  FROM node:24-bookworm-slim AS web
+      33  ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.
+          0.0 PORT=3000
+
+● Update(~\Desktop\projects\esb-08\docker-compose.yml)
+  ⎿  Added 20 lines
+      136      depends_on:
+      137        - nginx
+      138  
+      139 +  # The tests and the load scripts in a container, for a machi
+          +ne with only Docker. Not started by                           
+      140 +  # `docker compose up` (profile); `docker compose run --rm te
+          +sts [test | load | load:chaos quick]`                         
+      141 +  # runs one against this stack. Results files land in the hos
+          +t's docs/.                                                    
+      142 +  tests:                                                      
+      143 +    profiles: ['tests']                                       
+      144 +    build:                                                    
+      145 +      context: .                                              
+      146 +      target: tests                                           
+      147 +    image: ${COMPOSE_PROJECT_NAME:-event-seat-booking}-tests:l
+          +ocal                                                          
+      148 +    environment:                                              
+      149 +      API_URL: http://nginx:8080                              
+      150 +      WEB_URL: http://web:3000                                
+      151 +      DATABASE_URL: postgres://booking:booking@postgres:5432/b
+          +ooking                                                        
+      152 +      REDIS_URL: redis://redis:6379                           
+      153 +    volumes:                                                  
+      154 +      - ./docs:/repo/docs                                     
+      155 +    depends_on:                                               
+      156 +      nginx:                                                  
+      157 +        condition: service_started                            
+      158 +                                                              
+      159  volumes:
+      160    postgres-data:
+      161    redis-data:
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-08 && time docker
+      compose up --build -d 2>&1 | tail -5)
+  ⎿   Container event-seat-booking-8-api-1-1 Healthy
+      Container event-seat-booking-8-nginx-1 Starting
+      Container event-seat-booking-8-nginx-1 Started
+     … +6 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+  ⎿  (timeout 10m)
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-08 && docker compose ps
+      -a --format '{{.Service}} {{.Status}}' && time docker compose run --rm
+      tests 2>&1 | tai…)
+  ⎿  api-1 Up 8 seconds (healthy)
+     api-2 Up 8 seconds (healthy)
+     migrate Exited (0) 8 seconds ago
+     … +70 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+  ⎿  (timeout 10m)
+
+● All 149 tests pass inside Docker. Next, the load script and a quick chaos run,
+  both through the container.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /c/Users/mohamadaljeiawi/Desktop/projects/esb-08 && git checkout
+      docs/load-results.md && time docker compose run --rm tests load:chaos
+      quick 2>&1 | tail -25;…)
+  ⎿  Updated 1 path from the index
+
+     ### C8: PASS
+     … +30 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+  ⎿  (timeout 10m)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Docker runner works for all three commands. The chaos script does not
+  reset the data, so the README will tell reviewers to run it on a fresh stack.
+  Committing the runner:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the rule files: CLAUDE.md and the test-rules skill get the chaos script
+  and the Docker runner, in a separate commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+› Message from Explore
+  I found evidence for claims 1 to 9 and none for claim 10. In several places
+  the evidence differs from the claim's wording; each difference is marked
+  **DIFFERS** below. Repo root:
+  C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking (session logs are
+  in docs/ai-sessions/, called "planning log", "03c log" and so on below).
+
+  ## 1. "Never push, never touch main" copied without adapting
+  - **What the AI did:** commit f81172b ("docs: add CLAUDE.md and the layer
+  skills for agents") added `- Never push, never touch \`main\`. The owner
+  merges.` (CLAUDE.md line 75 at that commit).
+    - The reference repo has the same rule: ../dafa-store/CLAUDE.md:47 "Never
+  push, deploy, merge, … never touch `main`" and :59 "never push".
+    - The Task 01 prompt said not to copy as is: planning log :42-43 "Adapt what
+  you keep to this project's stack instead of copying it as is."
+  - **How it was found:** the 03c agent flagged it in its report. 03c log
+  :314-315: "CLAUDE.md says never push and never touch main, but this task's
+  instructions said to merge and push. I followed the task." The owner then
+  asked for the fix (03c log :324-326).
+  - **What changed:** 203d3b8 "rules: agents merge their task branch into main
+  and push it". Its body says: "This replaces 'never push, never touch main',
+  which contradicted it." It was merged in f91a8d6. The 03a agent made the same
+  edit in parallel (03a log :339-342, :393), then rebased onto 203d3b8 (:397).
+
+  ## 2. nginx resolved the API addresses only at startup
+  - **What the AI did:** it wrote infra/nginx/nginx.conf with `server
+  api-1:3000; server api-2:3000;` and no resolver.
+  - **How it was found:** by a test. The failing test is
+  tests/integration/foundation.test.ts:7, `it('answers GET /health from both API
+  instances, with the database and Redis up'`.
+    - Planning log :4498: "× answers GET /health from both API instances, with
+  the database".
+    - Planning log :4523-4525: "18 of 19 tests pass; the remaining failure is
+  real: nginx caches the API containers' IPs at startup and sends traffic to a
+  stale one after recreation."
+    - It showed up after the stack was recreated for the port change (94a2fd0,
+  ports moved to 55432/56379).
+  - **What changed:** e52416c "nginx: re-resolve the API instances' addresses"
+  added `resolver 127.0.0.11 valid=5s ipv6=off;` and `server api-1:3000
+  resolve;`. Planning log :4555: "Balanced again, and it stays balanced after
+  recreating api-2 alone". It is summarised at :5006-5010.
+  - Related but separate: an earlier imbalance (every request went to api-1,
+  from per-worker round-robin) was found by a manual check, not a test, and
+  fixed with `zone api 64k` (planning log :3137-3139).
+
+  ## 3. 03d reported GET /events/:id/seats as 404 without testing it
+  - **What the AI did:** 03d log :149-151: "/events/:id/seats, /me, the hold
+  endpoints and the waitlist endpoints all answer 404 NOT_FOUND."
+  - **How it was found:** the owner pushed back (03d log :220-221): "GET
+  /events/:id/seats has existed since Task 01, so a 404 there is a bug to find
+  now… Report the cause."
+  - **The admission:**
+    - 03d log :235-237: "the reported bug was my mistake: I had only curled /me,
+  which 404s, and wrongly listed /seats as broken."
+    - 03d log :607-611: "The 404 was real only for /me, the one call I actually
+  ran; I put /seats on that list without testing it, and I was wrong to."
+    - It repeated the correction at :968-969.
+  - **What changed:** no commit, since there was no code bug. The evidence is
+  the session log only.
+
+  ## 4. Worker deadlock: two settlements locked holds in opposite orders
+  - **What the AI did, and what changed:** ce099ba "release: lock every hold a
+  settlement expires in id order, before any entry". Its body says: "Two
+  settlements whose holds' owners wait in each other's section then locked the
+  two holds in opposite orders: PostgreSQL found the deadlock (the new test
+  reproduced it every run)."
+    - The fix is in packages/release/src/index.ts.
+    - The new test is tests/integration/offers.test.ts, "settles at once two
+  holds whose owners wait in each other's section" (10 runs).
+    - Recorded in docs/decisions/settling-a-hold.md:38: "Two settlements …
+  deadlocked without it (`offers.test.ts` reproduces it)."
+  - **How it was found:**
+    - 03b log :596-598: "Rechecking the lock order in settleHold turned up a
+  possible deadlock…"
+    - 03b log :652-653: "Confirmed: with the old code the new test fails with
+  PostgreSQL's deadlock detected, and with the fix it passes 10 out of 10."
+    - The report at :860-862: "A new test hit PostgreSQL's deadlock detected on
+  every run."
+  - **DIFFERS:** the agent first suspected the deadlock by re-reading its own
+  lock order. It then wrote the test, which confirmed it with "deadlock
+  detected". So the test confirmed the bug rather than first finding it.
+
+  ## 5. Screenshot scenes passed on the wrong error, and an error was swallowed
+  - **(a) NOT_FOUND alert satisfied the check:**
+    - 03d log :414-416: "the gap, unavailable and rate-limit scenes only pass
+  because a NOT_FOUND alert appears, so I'm not counting them."
+    - 03d log :427-428: "I'll make each error scene check that the alert shows
+  its own code's text, so a 404 can't pass as a pass any more."
+    - 03d log :631-632: "Before I added that check, three error scenes passed
+  only because a NOT_FOUND alert showed up."
+    - **DIFFERS:** the fix is in 66fe35b (the first commit of the screenshot
+  script: "An error scene waits for its own code's message, so a different error
+  never passes for it"), not d0c15d5. The broken version was never committed.
+  - **(b) Error swallowed silently:**
+    - d0c15d5 removed `await fillSection('D').catch(() => {});` from the offer
+  scene in tests/screenshots/run.ts. Its body says: "the offer scene fills
+  section D around erin's hold instead of stopping at the first clash".
+    - 03d log :903-904: "Offer scene: filling section D ran into erin's real
+  hold, an error was silently swallowed, and the section never filled."
+    - d0c15d5 also fixed: the SEAT_GAP singular/plural match, the Arabic partial
+  label match (the entry asked for 1 seat, not 2), the SEAT_UNAVAILABLE scene
+  filling the wrong section (D, not C), and the rate-limit leftovers that made a
+  scene flaky.
+  - **Also in the 03d log, possibly relevant:** :715 "Prettier had reformatted
+  both functions, so my text replacements found nothing and failed silently."
+  That is a separate silent failure in its editing, not in a scene.
+
+  ## 6. Dropped-connection test client waited for the wrong read
+  - **Evidence (task-04 log):**
+    - :741-742: "One failure in the full run: the dropped-connection test, which
+  passed twice in isolation."
+    - :746-749: "The read entry is logged when /me replies, which can come
+  before the seat map is applied, so it's a bug in my test client rather than
+  the product. I'm adding a map entry logged after the full map is set and will
+  wait on that instead."
+    - :752-754: "Stable across 5 runs."
+    - The report at :1007-1009: "it waited for the /me read instead of the map
+  read."
+  - **What changed:** the fix is in tests/support/live.ts (:26 `kind: 'map'`,
+  :112 the push) and tests/integration/live.test.ts:257 (`viewer.received('map',
+  …)`).
+  - **DIFFERS:** the fix is inside the first and only commit of these files,
+  c2e264b. No separate fix commit exists.
+  - **Same log, similar issue:** :639-641, the heartbeat test's `Promise.race`
+  could drop a chunk; fixed before the commit too.
+
+  ## 7. Chaos script: 16 false alarms, and a check silently skipped
+  - **Where the evidence is:** the Task 07 session log is not in
+  docs/ai-sessions/. It is the Claude Code transcript
+  ~/.claude/projects/C--Users-mohamadaljeiawi-Desktop-projects-event-seat-bookin
+  g/e1be8548-b1e7-4dd1-9afc-0b98f0d373bf.jsonl (JSON lines; the line numbers
+  below are entry numbers).
+  - **(a) 16 false alarms:**
+    - Entry 371, the first full quick run: "| X2 | What a person reads agrees
+  with what they just did, through either API instance *(extra)* | **FAIL** (16)
+  |".
+    - Entry 382 (agent's reasoning): "The X2 failures came from a bug in my
+  script rather than the system: resync() compared /me against the stale belief
+  before adopting server state."
+    - Final report, entry 751: "False alarms: the first full run flagged 16
+  problems. All came from my script comparing `/me` against what the person
+  believed before adopting the server's answer. They were not system bugs."
+    - **DIFFERS:** this was fixed before the first commit 911b2aa, so no commit
+  shows it; only the transcript does. Commit d402803 is a different change: it
+  adds timing margins to the stuck-seat check so the long mode "could [not] show
+  up as false failures". Those were prevented failures, not observed ones.
+  - **(b) Silently skipped check:**
+    - df03669 "load:chaos: the look-alike pair waits for a seat instead of
+  giving up". Its body says: "the opening burst held all 500 seats within 2.4 s,
+  so the NFC person found nothing free, stopped, and the NFC/NFD check never
+  ran while the run still passed. … the summary says whether the check was
+  exercised."
+    - The code is tests/load/chaos/behaviours.ts:857 ('not exercised: no seat
+  came free') and :860 ('exercised').
+    - docs/chaos-results.md:111: "look-alike names (NFC and NFD): exercised ×1".
+    - **DIFFERS:** the claim says "the summary now says whether each check ran".
+  The evidence shows this only for the look-alike check, not for every check.
+  - **Raw run outputs** are outside the repo, at ../chaos-q1..3.txt and
+  ../chaos-long.txt, ../chaos-long2.txt. They do not contain the 16-failure run.
+
+  ## 8. Task 04 said "live.ts is the only page file that changes"
+  - **The instruction:** task-04 log :48-49: "The 1-second poll is gone. live.ts
+  is the only page file that changes for this."
+  - **How it was caught:** the agent asked before building, task-04 log :80-90.
+    - :85-89: "But today the page's only hook into live.ts is `onChange: () =>
+  void`, which re-reads all 500 seats plus /me. Kept as it is, every push would
+  make every viewer re-read the full map, so cost = viewers × changes, which
+  defeats the reason for push. Also, live.ts can't render the required
+  'reconnecting' notice on its own."
+    - The answer chosen at :90: "live.ts + small wiring (Recommended)".
+  - **What changed:** the page wiring went into BookingPage.tsx (log :941-942);
+  the change is in 5a24f4b.
+  - **DIFFERS:** the repo shows this text only as the owner's task prompt.
+  Nothing in the repo shows it came from the planning AI (Claude chat).
+
+  ## 9. With Redis down, the planning AI's reasoning
+  - **The argument:** task-04 log :1043-1045, the owner's message: "the window
+  is a process dying between commit and publish, since with Redis down no hold
+  can be created anyway (the rate limit needs it)."
+  - **The correction:**
+    - :1053-1056: "Redis being down blocks creating a hold … but confirm, cancel
+  and waitlist changes can still commit and then lose their publish."
+    - The report at :1096-1104: "One correction to the reasoning you gave in
+  point 2 … confirm, cancel, and joining or leaving the waitlist don't use Redis
+  before they commit … The decision stands anyway, because … when it comes back
+  the instance tells all its viewers to re-read the full map. So the only
+  window left uncovered is a process dying between its commit and its publish."
+  - **What changed:** 687150c "docs: a publish lost after its commit, a known
+  limit with the outbox as the fix", which writes
+  docs/decisions/live-updates.md:39-47 (:44 holds the corrected reasoning).
+  - **DIFFERS:**
+    - The wording in the log is "no hold can be created", not "no request can
+  commit". The implied conclusion was that the only window left is a process
+  crash.
+    - Attribution to the planning AI is not visible in the repo; the log shows
+  it as the owner's message.
+
+  ## 10. Planning AI first advised against the gap rule
+  **NO EVIDENCE FOUND.** What I searched:
+  - the planning log (all "gap", "isolated", "advis" hits);
+  - every docs/ai-sessions/*.txt;
+  - docs/decisions/gap-rule.md and docs/ASSUMPTIONS.md 1.1 (now and at the first
+  commit 71585dc);
+  - `git log --all --grep` for gap/planning;
+  - all Claude Code transcripts in ~/.claude/projects/…event-seat-booking
+  (looked for "advised against", "against the gap rule", "drop the gap",
+  "planning chat").
+
+  The gap rule is in ASSUMPTIONS.md from the first commit 71585dc.
+  ASSUMPTIONS.md:3 calls its entries "a gap in the task, an ambiguity in its
+  wording, or a deliberate product decision". The owner refined the rule in the
+  planning log at :3872-3884. The planning chat itself is not in the repo.
+
+  ## Skipped, out of scope, known limits, next steps
+  - docs/TASK.md:25 — out of scope: "Payments, emails, real accounts and login,
+  and cloud deployment."
+  - docs/ASSUMPTIONS.md 1.3 (:42-48) — no limit on total bookings per user;
+  "listed under 'what we would do next' as protection against resellers."
+  - docs/decisions/idempotency.md:9 — records older than 24 h are ignored and
+  overwritten, never deleted; "a periodic cleanup is future work."
+  - docs/decisions/live-updates.md:39-47 — known limit: a publish lost after its
+  commit (a process dying between commit and publish) is not recovered. The fix
+  is a transactional outbox plus relay, or PostgreSQL logical replication
+  (owner, 2026-12-15).
+  - docs/decisions/live-updates.md:55 — if every worker is down, open pages show
+  expired seats as held until a worker settles them or the page reconnects.
+  - docs/decisions/settlement-hand-off.md:25 and settling-a-hold.md (crash
+  table, :20-26) — if every worker is down, seats stay held back until a worker
+  starts; the sweep adds up to about 10 s.
+  - Impersonation: no decision file or ASSUMPTIONS entry covers it. It appears
+  only in the Task 07 transcript, entry 751: "Not checked: … Impersonation: with
+  no login, anyone can send someone else's name". The same report lists "Not
+  checked: whether offers go out in join order, or to seats next to each other."
+  - Scaling limits (for DESIGN.md) are in task-04 log :947-973, not in a
+  decision file:
+    - nginx's 1,024 connections per worker;
+    - the full re-read per sync (about 3 MB per viewer at 50k seats), with a
+  Redis Streams plus in-memory map fix;
+    - waitlist position re-reads (waiters × offers);
+    - fan-out per instance.
+  - Task-04 log :1033-1037 and :1047 — a tiny unannounced window when the first
+  person joins a section's queue or the last one leaves, and an ended but
+  unsettled hold's seats switch between free and held back. The owner accepted
+  it ("Accepted as documented"). I could not find the exact sentence in
+  docs/decisions/live-updates.md; the agent said it was there.
+
+  ## Approaches considered and rejected
+  - **seat-availability.md:17** — a stored seat status column, rejected for one
+  view, because "nothing to keep in step, so nothing can go stale".
+  native-enums.md:6 adds that the user-facing seat status "is never a column".
+  - **holds-seat-ids-record.md:9** — a history table or a copy trigger at
+  release, rejected for `holds.seat_ids` written in the hold's own INSERT: "No
+  history table, no trigger that copies rows, nothing written at release."
+  - **r1-in-the-schema.md:7** — the application-only R1 check, rejected for
+  `hold_seats`' primary key: "A rule only the application checks can be raced; a
+  primary key cannot."
+  - **live-updates.md:7-10 and ASSUMPTIONS 4 (:241-246)** — transports:
+    - EventSource and WebSocket rejected, because neither can send the X-User-Id
+  header;
+    - a user id in a query parameter or cookie rejected;
+    - polling rejected (load grows with viewers × poll rate).
+  - **live-updates.md:29** — pushing states in messages, rejected for pushing
+  seat names and re-reading (a late message could overwrite a newer state).
+  - **settlement-hand-off.md:27** — two-phase commit or an outbox table for the
+  worker hand-off, rejected; the `hold_seats` rows of an ended hold act as the
+  outbox.
+  - **rate-limit.md:10** — a fixed per-minute counter, rejected for a sliding
+  window, because it "lets 20 requests through across a minute's edge". It uses
+  Redis's clock rather than the API's.
+  - **idempotency.md:13** — an "in progress" state, polling or a second lock,
+  rejected for doing it all under the per-user lock.
+  - **per-user-lock.md:9 and :11** — workers taking the user lock, rejected
+  (deadlock with the lock order); a row lock or constraint, rejected for an
+  advisory lock.
+  - **waitlist-and-me.md:12** — a stored queue position, rejected ("would go
+  stale with every leave and offer"); the unique index alone, rejected for the
+  per-user lock.
+  - **ASSUMPTIONS 1.1 (:27)** — "all seats must be consecutive in one row",
+  rejected for "no new isolated seat".
+  - **ASSUMPTIONS 2.9 (:154)** — recounting the queue under a lock on every
+  join, rejected; the join's 201 position is a snapshot.
+  - **load-scenario.md:8** — a 60-second start spread, rejected for a 5-second
+  burst (only 3 to 6 contended holds per run).
+  - **packages-run-from-source.md:5** — bundling the packages into the Nest
+  apps, rejected (it broke `pg`'s require).
+  - **local-ports.md:3** — the standard ports 5432/6379, rejected for
+  55432/56379.
+  - **web-ui.md:13** — building a design system of our own, rejected for
+  Tailwind plus shadcn/ui.
+
+● Agent "Find evidence for AI mistakes" finished · 5m 38s
+
+● The evidence report is back. Claims 1 to 9 have evidence. Claim 10 has none in
+  the repo. Before I rely on the quotes I'll spot-check the key ones, including
+  the task-07 log I just committed.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Evidence confirmed. Next, the test-rules skill:
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Now the material for DESIGN.md: the decision records on locking and
+  availability, and the scaling notes from task 04.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I have what DESIGN.md needs. Next I'll check /health responses and a few other
+  facts for the README.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now writing DESIGN.md:
+
+● Write(~\Desktop\projects\esb-08\DESIGN.md)  ⎿  Wrote 73 lines to ~\Desktop\projects\esb-08\DESIGN.md
+      1 # Design
+      2 
+      3 The brief's four questions. The full reasoning behind each choice
+         is in [`docs/decisions/`](docs/decisions/); this page links to i
+        t instead of repeating it.
+      4 
+      5 ## 1. How we prevent double booking, and why
+      6 
+      7 **The schema holds R1.** `hold_seats` has the seat as its primary
+         key: one row per seat while a hold or a booking has it. A bookin
+     … +67 lines (~8 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● DESIGN.md is 1,357 words, which is over two pages. Trimming it:
+
+● Write(~\Desktop\projects\esb-08\DESIGN.md)
+  ⎿  Added 34 lines, removed 48 lines
+       1  # Design
+       2  
+       3 -The brief's four questions. The full reasoning behind each choi
+         -ce is in [`docs/decisions/`](docs/decisions/); this page links 
+         -to it instead of repeating it.                                 
+       3 +The brief's four questions. The reasoning behind each choice is
+         + in [`docs/decisions/`](docs/decisions/), linked rather than re
+         +peated.                                                        
+       4  
+       5  ## 1. How we prevent double booking, and why
+       6  
+       7 -**The schema holds R1.** `hold_seats` has the seat as its prima
+         -ry key: one row per seat while a hold or a booking has it. A bo
+         -oking is its confirmed hold, and its seats are that hold's `hol
+         -d_seats` rows. A second claim on a seat is a unique violation, 
+         -whatever the code above it does. Triggers stop a hold from leav
+         -ing `ACTIVE` twice and stop booked seats from being released ([
+         -r1-in-the-schema](docs/decisions/r1-in-the-schema.md)).        
+       7 +**The schema holds R1.** `hold_seats` has the seat as its prima
+         +ry key: one row per seat while a hold or a booking has it (a bo
+         +oking is its confirmed hold). A second claim is a unique violat
+         +ion, whatever the code above does. Triggers stop a hold from le
+         +aving `ACTIVE` twice and booked seats from being released ([r1-
+         +in-the-schema](docs/decisions/r1-in-the-schema.md)).           
+       8  
+       9 -**One definition of availability.** The `seat_states` view deci
+         -des whether a seat is free, held, held back for the waitlist, o
+         -r booked. It is computed at read time from the database clock. 
+         -The seat map, a new hold, the gap rule, a worker's offer and th
+         -e waitlist's free-seat count all read this one view. Nothing st
+         -ores a status that could go stale when a hold expires with nobo
+         -dy watching ([seat-availability](docs/decisions/seat-availabili
+         -ty.md)).                                                       
+       9 +**One definition of availability.** The `seat_states` view deci
+         +des whether a seat is free, held, held back for the waitlist, o
+         +r booked, at read time by the database clock. The seat map, a h
+         +old, the gap rule, a worker's offer and the waitlist's free cou
+         +nt all read it. No stored status can go stale when a hold expir
+         +es with nobody watching ([seat-availability](docs/decisions/sea
+         +t-availability.md)).                                           
+      10  
+      11 -**Every race is decided by a lock or a conditional update in Po
+         -stgreSQL:**                                                    
+      11 +**Every race is decided in PostgreSQL:**                       
+      12  
+      13 -- **One lock order everywhere:** the user, then seats (by id), 
+         -then holds (by id), then waitlist entries (by join order). No c
+         -ycle is possible, so no deadlock ([hold-lifecycle](docs/decisio
+         -ns/hold-lifecycle.md)).                                        
+      14 -  - A hold locks the rows it touches, so the gap rule's check s
+         -tays true until it commits.                                    
+      15 -  - A settlement locks the sections it releases into.          
+      16 -  - The first worker version broke this order and deadlocked; a
+         - test reproduced it ([settling-a-hold](docs/decisions/settling-
+         -a-hold.md)).                                                   
+      17 -- **A per-user advisory lock**, taken first by every endpoint t
+         -hat reads or changes a user's holds or waitlist entries. A user
+         -'s rules span two tables (R2, no holding while waiting), and no
+         - single row lock covers them. One user's requests therefore run
+         - one after the other, and Idempotency-Key lookups ride on the s
+         -ame lock ([per-user-lock](docs/decisions/per-user-lock.md)).   
+      18 -- **Confirm against expiry (R5)** is one conditional `UPDATE` o
+         -n the hold's row. `CONFIRMED` happens only while `expires_at > 
+         -now()`, and `EXPIRED` only once `expires_at <= now()`. The row 
+         -lock queues the two, and the second finds the hold no longer `A
+         -CTIVE`.                                                        
+      19 -- **Exactly once (R10).** BullMQ delivers a job at least once. 
+         -Each settlement is one transaction of conditional writes, so a 
+         -retry, a duplicate or a crashed worker changes nothing twice. A
+         - sweep re-finds any ended hold whose seats were never released 
+         -([settlement-hand-off](docs/decisions/settlement-hand-off.md)).
+      13 +- **One lock order:** user, then seats (by id), then holds (by 
+         +id), then waitlist entries (join order). No cycle, so no deadlo
+         +ck ([hold-lifecycle](docs/decisions/hold-lifecycle.md)). A hold
+         + locks the rows it touches, so the gap rule stays true until co
+         +mmit. The first worker version broke this order and deadlocked;
+         + a test reproduced it ([settling-a-hold](docs/decisions/settlin
+         +g-a-hold.md)).                                                 
+      14 +- **A per-user advisory lock**, taken first by every endpoint t
+         +hat touches a user's holds or waitlist entries. R2 and "no hold
+         +ing while waiting" span two tables that no row lock covers. Ide
+         +mpotency-Key lookups use the same lock ([per-user-lock](docs/de
+         +cisions/per-user-lock.md)).                                    
+      15 +- **Confirm against expiry (R5)** is one conditional `UPDATE` o
+         +n the hold's row: `CONFIRMED` only while `expires_at > now()`, 
+         +`EXPIRED` only after. The row lock queues them; the second find
+         +s the hold no longer `ACTIVE`.                                 
+      16 +- **Exactly once (R10):** BullMQ delivers at least once. Each s
+         +ettlement is one transaction of conditional writes, so a retry 
+         +or a crashed worker changes nothing twice. A sweep finds ended 
+         +holds whose seats were never released ([settlement-hand-off](do
+         +cs/decisions/settlement-hand-off.md)).                         
+      17  
+      21 -**Why the database, not the application.** Two API instances an
+         -d two workers each see only their own requests. A check in appl
+         -ication code ("is the seat free? then insert") can be raced bet
+         -ween the check and the write, and a cache or Redis lock can dis
+         -agree with the rows. Only the database sees every writer at onc
+         -e, and a primary key cannot be raced. The application still che
+         -cks first, so users get clear `409`s. The constraint is the gua
+         -rantee. T1 (200 users, one seat), T2 (50 confirm-against-expiry
+         - races) and the load scripts check the rows, not the responses.
+      18 +**Why the database, not the application.** Two API instances an
+         +d two workers each see only their own requests. "Is the seat fr
+         +ee? Then insert" in application code can be raced between the c
+         +heck and the write. Only the database sees every writer, and a 
+         +primary key cannot be raced. The application still checks first
+         + so users get clear `409`s; the constraint is the guarantee. T1
+         +, T2 and both load scripts check the rows, not the responses.  
+      19  
+      20  ## 2. What breaks first at 50,000 seats and 200,000 people
+      21  
+      25 -In the order we expect them to fail:                           
+      22 +1. **The full re-read on every live connection.** Each new or r
+         +econnecting page re-reads the whole map from `seat_states` plus
+         + `/me`: about 3 MB per viewer at 50,000 seats. 200,000 such rea
+         +ds at sales opening, and again whenever an API instance restart
+         +s or Redis drops, take PostgreSQL down first. **Fix:** read eac
+         +h change once and publish the new states with a version on a Re
+         +dis Stream; instances keep the map in memory (or a CDN serves i
+         +t), and a reconnecting client asks for what it missed since its
+         + version. One database read per change, none per viewer.       
+      23 +2. **nginx connection limits.** Each stream holds two nginx con
+         +nections, and the default is 1,024 per worker process: a few th
+         +ousand viewers. **Fix:** raise `worker_connections` and the fil
+         +e limit, add API instances, later dedicated push servers.      
+      24 +3. **Section-wide locks in settlement.** A settlement locks eve
+         +ry seat of its section, so in a 10,000-seat section every hold 
+         +waits behind every expiry. **Fix:** lock only the released seat
+         +s and the rows an offer would take, or settle each section seri
+         +ally, in batches.                                              
+      25 +4. **Waitlist position re-reads.** Each offer makes every viewe
+         +r waiting in that section re-read `/me`: waiters × offers. **Fi
+         +x:** push the new positions in the `queue` message, or throttle
+         + the re-reads.                                                 
+      26 +5. **Idempotency table growth.** Records older than 24 hours ar
+         +e ignored but never deleted. **Fix:** a batched periodic delete
+         +, or a table partitioned by day, dropped whole.                
+      27  
+      27 -1. **The full re-read on every live connection.** Each new or r
+         -econnecting page gets `sync` and re-reads the whole map from `s
+         -eat_states` plus `GET /me`.                                    
+      28 -   - At 50,000 seats that is about 3 MB per viewer. 200,000 peo
+         -ple opening the page when sales start means 200,000 such reads 
+         -at once, and again whenever an API instance restarts or Redis d
+         -rops. PostgreSQL falls over first.                             
+      29 -   - **Fix:** read each change once, and publish the new states
+         - with a version number on a Redis Stream instead of pub/sub. AP
+         -I instances keep the map in memory and serve the starting map f
+         -rom there or from a CDN (the viewer's own seats come from `/me`
+         -). A reconnecting client asks for the changes since its version
+         -. The database then does one read per change and none per viewe
+         -r.                                                             
+      30 -2. **nginx connection limits.** Each open stream holds two ngin
+         -x connections (to the client and to the API), and the image's d
+         -efault is 1,024 per worker process. That caps the stack at a fe
+         -w thousand viewers.                                            
+      31 -   - **Fix:** raise `worker_connections` and the open-file limi
+         -t, add API instances, and later move the streams to dedicated p
+         -ush servers.                                                   
+      32 -3. **Section-wide locks in settlement.** A settlement locks eve
+         -ry seat of the section it releases into, so in a 10,000-seat se
+         -ction every hold in that section waits behind every expiry. Hol
+         -ds lock whole rows for the gap rule, which is fine at row size.
+      33 -   - **Fix:** lock only the released seats and the rows an offe
+         -r would take, or settle each section in one queue with one work
+         -er, in batches.                                                
+      34 -4. **Waitlist position re-reads.** Each offer in a section make
+         -s every viewer waiting in that section re-read `/me` to see the
+         -ir new position. With tens of thousands waiting, the cost is wa
+         -iters × offers.                                                
+      35 -   - **Fix:** push the new positions in the `queue` message, or
+         - throttle the re-reads on the page.                            
+      36 -5. **Idempotency table growth.** Every keyed hold and confirm s
+         -tores its response. Records older than 24 hours are ignored but
+         - never deleted.                                                
+      37 -   - **Fix:** a periodic delete in batches, or a table partitio
+         -ned by day so old days are dropped whole.                      
+      28 +Next in line: the PostgreSQL pools (`max_connections=200` for f
+         +our processes) and a 50,000-row `/seats` response; splitting th
+         +e map by section helps both.                                   
+      29  
+      39 -Also at that scale: the PostgreSQL connection pools (`max_conne
+         -ctions=200` across four processes), and the `/seats` response i
+         -tself at 50,000 rows. Splitting the map by section addresses bo
+         -th.                                                            
+      40 -                                                               
+      30  ## 3. What to monitor and alert on
+      31  
+      43 -**Correctness. Page someone at once:**                         
+      32 +**Page at once (correctness):**                                
+      33  
+      45 -- the double-booking query from the load script (seats with two
+         - live claims) above 0;                                         
+      46 -- holds that ended more than about 30 s ago and still have seat
+         -s (`holdsAwaitingSettlement`): the workers are down or failing;
+      47 -- a waiting entry that fits its section's free seats for more t
+         -han a few seconds (R7 stalled);                                
+      48 -- PostgreSQL deadlocks (`pg_stat_database.deadlocks`) above 0: 
+         -the lock order was broken.                                     
+      34 +- the double-booking query of the load script above 0;         
+      35 +- holds ended more than about 30 s ago that still have seats (`
+         +holdsAwaitingSettlement`): workers down or failing;            
+      36 +- a waiting entry that has fit its section's free seats for mor
+         +e than a few seconds (R7 stalled);                             
+      37 +- PostgreSQL deadlocks above 0: the lock order was broken.     
+      38  
+      50 -**Health:**                                                    
+      39 +**Dashboards and slower alerts (health):**                     
+      40  
+      52 -- per-endpoint p95 and p99 latency, and the rate of `5xx` respo
+         -nses;                                                          
+      53 -- the rate of each `409` and `429` code: a jump in `SEAT_UNAVAI
+         -LABLE` or `RATE_LIMITED` per user points to bots;              
+      41 +- p95 and p99 latency per endpoint, and the `5xx` rate;        
+      42 +- the rate of each `409` and `429` code: a spike per user point
+         +s to bots;                                                     
+      43  - time from `expires_at` to settlement;
+      55 -- BullMQ waiting, delayed, failed and stalled job counts;      
+      56 -- how many holds each sweep finds: it should be near 0, and a s
+         -teady count means jobs are being lost;                         
+      57 -- PostgreSQL lock waits, transaction time, pool saturation and 
+         -replication lag;                                               
+      58 -- Redis memory, reachability, and pub/sub reconnects (each reco
+         -nnect sends `sync` to every viewer);                           
+      59 -- open streams per API instance against nginx's connection limi
+         -t;                                                             
+      60 -- `sync` messages per minute;                                  
+      44 +- BullMQ failed and stalled jobs;                              
+      45 +- holds found by each sweep: near 0, and a steady count means l
+         +ost jobs;                                                      
+      46 +- PostgreSQL lock waits and pool saturation;                   
+      47 +- Redis reachability and pub/sub reconnects (each one makes eve
+         +ry viewer re-read);                                            
+      48 +- open streams per instance against nginx's limit;             
+      49  - the size of `idempotency_records`.
+      50  
+      63 -## 4. An approach we rejected: storing each seat's status as a 
+         -column                                                         
+      51 +## 4. An approach we rejected: seat status as a column         
+      52  
+      65 -The obvious design gives `seats` a `status` column (`free`, `he
+         -ld`, `booked`) that holds, confirms and expiries update. We rej
+         -ected it for the `seat_states` view ([seat-availability](docs/d
+         -ecisions/seat-availability.md)):                               
+      53 +The obvious design gives `seats` a `status` column that holds, 
+         +confirms and expiries update. We rejected it for the `seat_stat
+         +es` view ([seat-availability](docs/decisions/seat-availability.
+         +md)):                                                          
+      54  
+      67 -- **Expiry is a time rule, not an event.** A hold expires when 
+         -the database clock passes `expires_at`, whether or not a worker
+         - is running. A stored status stays `held` until some process re
+         -writes it. Every reader would then need its own "but is it past
+         - `expires_at`?" check, which is the same rule written twice.   
+      68 -- **The waitlist adds a fourth state.** In a section with a que
+         -ue, released seats are held back until the worker decides who g
+         -ets them (ASSUMPTIONS 2.5). A stored column would need the work
+         -ers to write the hold-back and the release in the right order o
+         -n every path, including crashes. The view derives it from wheth
+         -er the section has a waiting entry.                            
+      69 -- **Two copies of one fact drift.** `hold_seats` already says w
+         -ho has the seat. A status column would be a second copy that a 
+         -missed update or a crash between two writes can contradict. The
+         - view has nothing to keep in step.                             
+      55 +- **Expiry is a time rule, not an event.** A hold expires when 
+         +the database clock passes `expires_at`, whether or not a worker
+         + runs. A stored status stays `held` until a process rewrites it
+         +, so every reader would need its own "is it past `expires_at`?"
+         + check: the same rule written twice.                           
+      56 +- **The waitlist adds a fourth state.** Released seats in a sec
+         +tion with a queue are held back until a worker decides who gets
+         + them (ASSUMPTIONS 2.5). A column needs the workers to write th
+         +at in the right order on every path, crashes included; the view
+         + derives it from whether the section has a waiting entry.      
+      57 +- **Two copies drift.** `hold_seats` already says who has each 
+         +seat. A missed update or a crash between two writes would let a
+         + status column contradict it.                                  
+      58  
+      71 -The cost is a join on every read. At 500 seats it is a few mill
+         -iseconds (the load run's p95 for the whole map is under 15 ms).
+         - At 50,000 seats, the in-memory map in point 2 above takes that
+         - read off the hot path, while the view stays the single source 
+         -of truth.                                                      
+      72 -                                                               
+      73 -We also rejected a separate history table for ended holds: `hol
+         -ds.seat_ids` records each hold's seats in the INSERT that creat
+         -es it ([holds-seat-ids-record](docs/decisions/holds-seat-ids-re
+         -cord.md)).                                                     
+      59 +The cost is a join on every read: at 500 seats the whole map's 
+         +p95 is under 15 ms in the load run. At 50,000 seats the in-memo
+         +ry map of point 2 takes that read off the hot path, and the vie
+         +w stays the single source of truth.                            
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● DESIGN.md is now about two pages; I'm checking whether item 7's chaos summary
+  says "ran / did not run" for every check or only the look-alike one, before
+  moving to the README. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Only the look-alike check reports whether it ran, so I'll word item 7 to say
+  that. One more look at what the planning log covers, then I'll write the
+  README.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Writing the README:
+
+● Write(~\Desktop\projects\esb-08\README.md)
+  ⎿  Couldn't write file
+
+  Read 1 file, ran 3 shell commands (ctrl+o to expand)
+
+● Now writing the README itself, with the corrections from the checks.
+
+● Write(~\Desktop\projects\esb-08\README.md)
+  ⎿  Added 160 lines, removed 32 lines
+        1  # Event Seat Booking Service
+        2  
+        3 -People hold seats for one event for 10 minutes, confirm them i
+          -nto bookings, or join a waitlist that gets released seats firs
+          -t. A NestJS API (two instances behind nginx), NestJS workers (
+          -two processes), PostgreSQL, Redis and one Next.js page.       
+        3 +People hold seats for one event for 10 minutes, confirm them i
+          +nto bookings, or join a waitlist that gets released seats firs
+          +t. A NestJS API (two instances behind nginx), two NestJS worke
+          +r processes, PostgreSQL, Redis and one Next.js page, all start
+          +ed by `docker compose up`.                                    
+        4  
+        5 -- The brief: [`docs/TASK.md`](docs/TASK.md). Our product decis
+          -ions: [`docs/ASSUMPTIONS.md`](docs/ASSUMPTIONS.md). Engineerin
+          -g decisions: [`docs/decisions/`](docs/decisions/).            
+        5 +The brief is [`docs/TASK.md`](docs/TASK.md), the design answer
+          +s are in [`DESIGN.md`](DESIGN.md), the product decisions in [`
+          +docs/ASSUMPTIONS.md`](docs/ASSUMPTIONS.md), and the engineerin
+          +g decisions in [`docs/decisions/`](docs/decisions/).          
+        6  
+        7  ## How to run
+        8  
+        9 -You need Docker. For the tests and the load script, also Node.
+          -js 24 and pnpm 12 (`npm install --global pnpm@12`).           
+        9 +You need only Docker (with Compose v2). Node.js 24 and pnpm 12
+          + are optional, for running the scripts from the host.         
+       10  
+       11 +### The app                                                   
+       12 +                                                              
+       13  ```sh
+       12 -docker compose up --build                                     
+       14 +docker compose up --build        # add -d to get the terminal 
+          +back                                                          
+       15  ```
+       16  
+       15 -It starts PostgreSQL and Redis, runs the migrations and the se
+          -ed once, then starts two API instances behind nginx at **http:
+          -//localhost:8080**, two workers, and the page at **http://loca
+          -lhost:3000**.                                                 
+       17 +This starts PostgreSQL and Redis and runs the migrations and t
+          +he seed once. Then it starts two API instances behind nginx at
+          + **http://localhost:8080**, two workers, and the page at **htt
+          +p://localhost:3000**. The first build downloads the images and
+          + dependencies and takes a few minutes; after that, about 30 se
+          +conds. `docker compose down -v` stops everything and empties t
+          +he database.                                                  
+       18  
+       17 -Every API request needs an `X-User-Id` header (1 to 50 charact
+          -ers):                                                         
+       19 +Every API request needs an `X-User-Id` header (1 to 50 charact
+          +ers), **`/health` included**:                                 
+       20  
+       21  ```sh
+       22  curl -H 'X-User-Id: alice' http://localhost:8080/health
+       23 +# {"status":"ok","instance":"api-1","database":"up","redis":"u
+          +p"}   (503 if either is down)                                 
+       24  curl -H 'X-User-Id: alice' http://localhost:8080/events
+       25  ```
+       26  
+       24 -With the services running, from the repository root:          
+       27 +Without the header the API answers `400 INVALID_REQUEST`. The 
+          +brief says "Every API request needs the X-User-Id header" and 
+          +lists `/health` among the endpoints, so we apply it there too.
+          + The Docker health checks send `X-User-Id: healthcheck` ([ASSU
+          +MPTIONS 3.4](docs/ASSUMPTIONS.md#34-x-user-id-on-every-request
+          +-health-included)). In Windows PowerShell, type `curl.exe`, no
+          +t `curl`.                                                     
+       28  
+       26 -```sh                                                         
+       27 -pnpm install                                                  
+       28 -pnpm test     # integration tests against the running services
+       29 -pnpm load     # the load script against the running services  
+       30 -pnpm load:chaos quick   # a crowd of messy, impatient people (
+          -2 min; `long`: 12 min); docs/chaos-results.md                 
+       31 -pnpm check    # fast checks: format, lint, types, layer bounda
+          -ries, enum drift, unit tests                                  
+       32 -```                                                           
+       29 +### The tests, the load script and the chaos script           
+       30  
+       34 -The tests also reach PostgreSQL on localhost:55432 and Redis o
+          -n localhost:56379, uncommon ports so they never meet a Postgre
+          -SQL or Redis already installed on your machine. If those are t
+          -aken too, `pnpm stack:env 1` moves the whole stack (API 8180, 
+          -page 3100, PostgreSQL 55532, Redis 56479) for compose, the tes
+          -ts and the load script at once; `pnpm stack:env off` goes back
+          -.                                                             
+       31 +All three run against the stack that `docker compose up` start
+          +ed. Run them either way:                                      
+       32  
+       36 -To start again from an empty database: `docker compose down -v
+          -`.                                                            
+       33 +| What | Docker only | From the host (Node.js 24, pnpm 12) | T
+          +akes |                                                        
+       34 +| --- | --- | --- | --- |                                     
+       35 +| Integration tests (149, T1 to T5 among them) | `docker compo
+          +se run --rm tests` | `pnpm install`, then `pnpm test` | about 
+          +1.5 min |                                                     
+       36 +| The brief's load script | `docker compose run --rm tests loa
+          +d` | `pnpm load` | about 10 s |                               
+       37 +| The chaos load script, quick | `docker compose run --rm test
+          +s load:chaos quick` | `pnpm load:chaos quick` | about 2 min | 
+       38 +| The chaos load script, long | `docker compose run --rm tests
+          + load:chaos long` | `pnpm load:chaos long` | about 12 min |   
+       39  
+       40 +- **Docker only.** `tests` is a compose service behind a profi
+          +le, so `docker compose up` does not start it. Its image is bui
+          +lt on first use from the same build stage as the API, which ta
+          +kes seconds once the stack is built. It reaches nginx, Postgre
+          +SQL and Redis on the compose network. The load scripts write t
+          +heir reports into your `docs/` folder. After pulling new code,
+          + rebuild it with `docker compose build tests`.                
+       41 +- **From the host.** Install pnpm with `npm install --global p
+          +npm@12`. The tests also reach PostgreSQL on `localhost:55432` 
+          +and Redis on `localhost:56379`. We use uncommon ports so the t
+          +ests never reach a PostgreSQL or Redis already installed on yo
+          +ur machine. If those ports are taken too, `pnpm stack:env 1` m
+          +oves the whole stack (API 8180, page 3100, PostgreSQL 55532, R
+          +edis 56479) for compose, the tests and the load scripts at onc
+          +e. `pnpm stack:env off` goes back.                            
+       42 +- **`pnpm load`** resets the bookings first (every seat starts
+          + free) and starts 1,000 users within 5 seconds (`--window <s>`
+          +, up to 60, spreads them out). It prints the brief's five figu
+          +res and writes [`docs/load-results.md`](docs/load-results.md).
+       43 +- **`pnpm load:chaos`** is a second script on top of the brief
+          +'s: a crowd that behaves like real people. They double-click, 
+          +lose their connection, open two tabs, walk away from holds, sp
+          +am, try to confirm other people's holds and send malformed req
+          +uests. It was written black-box from the docs and the contract
+          +s alone. It checks the rules in database snapshots during the 
+          +run and after the workers settle, then writes [`docs/chaos-res
+          +ults.md`](docs/chaos-results.md), and exits 1 if any check fai
+          +ls. It does not reset anything, so run it on a fresh stack: `d
+          +ocker compose down -v`, then `docker compose up -d`. `long` la
+          +sts past the 10-minute expiry, so real expiries hand seats to 
+          +the waitlist.                                                 
+       44 +- `pnpm check` (host only) runs the fast checks: format, lint,
+          + types, layer boundaries, enum drift and unit tests.          
+       45 +                                                              
+       46 +## Assumptions                                                
+       47 +                                                              
+       48 +Each point below is listed with its reason in [`docs/ASSUMPTIO
+          +NS.md`](docs/ASSUMPTIONS.md). Each only adds to the brief; no 
+          +endpoint, field or code of the brief changes.                 
+       49 +                                                              
+       50 +**Holds**                                                     
+       51 +                                                              
+       52 +- **No new isolated seat.** A hold is refused with `409 SEAT_G
+          +AP` if it would leave a new single free seat alone in a row. T
+          +he answer lists up to 3 alternatives in the same row. The rule
+          + does not apply to waitlist offers or to seats released by exp
+          +iry. Random picks in the load script hit it often, and it coun
+          +ts as expected (1.1).                                         
+       53 +- **No limit on total bookings per user** (1.3).              
+       54 +- **Cancelling a hold whose time has passed** answers `409 HOL
+          +D_NOT_ACTIVE` (1.4).                                          
+       55 +                                                              
+       56 +**Waitlist**                                                  
+       57 +                                                              
+       58 +- **Waiting and holding never overlap.** One waiting entry per
+          + user for the whole event, not per section. No hold while wait
+          +ing (`409 ON_WAITLIST`), and no joining while holding. No join
+          +ing while the section still has enough free seats (`409 SEATS_
+          +AVAILABLE`) (2.2 to 2.4).                                     
+       59 +- **Released seats wait for the queue.** In a section with a w
+          +aitlist, released seats are held back until a worker gives the
+          +m to the queue, never sold to whoever clicks first (2.5).     
+       60 +- **One release can make several offers**, in join order. An e
+          +ntry that does not fit keeps its place (2.6).                 
+       61 +- **An entry gets one offer and then leaves the queue**, whate
+          +ver the user does with the offer (2.8).                       
+       62 +                                                              
+       63 +**Requests**                                                  
+       64 +                                                              
+       65 +- **Rate limit.** A sliding 60-second window in Redis, countin
+          +g every hold request, refused ones too (3.1).                 
+       66 +- **Idempotency.** A replay with the same `Idempotency-Key` re
+          +turns the first response, refusals included, and does not coun
+          +t against the rate limit (3.2).                               
+       67 +- **X-User-Id** is percent-encoded UTF-8, so Arabic and other 
+          +names work. It is required on every request, `/health` too (3.
+          +4, 3.5).                                                      
+       68 +- **The load script** starts its 1,000 users in a 5-second bur
+          +st, the case that tests R1. A user who sees fewer free seats t
+          +han it wanted takes what is left (6.1, 6.2).                  
+       69 +                                                              
+       70 +## What we skipped, and why                                   
+       71 +                                                              
+       72 +- **Login and payments** (and emails, cloud deployment): out o
+          +f scope in the brief.                                         
+       73 +- **Impersonation.** With no login, anyone can send someone el
+          +se's name in `X-User-Id` and act as them. Stopping it needs au
+          +thentication, which the brief leaves out. Every rule still hol
+          +ds per name.                                                  
+       74 +- **A transactional outbox for live updates.** A seat change i
+          +s published to the open pages after its transaction commits. A
+          + process that dies between the commit and the publish leaves o
+          +pen pages showing the old status until that seat changes again
+          + or the page reconnects. It affects only what the page shows: 
+          +the database still decides every hold ([live-updates](docs/dec
+          +isions/live-updates.md#known-limit-a-publish-lost-after-its-co
+          +mmit-owner-2026-12-15)). Hand-offs to the workers do not have 
+          +this gap: a sweep recovers any job that was lost.             
+       75 +- **Cleanup of idempotency records older than 24 hours.** They
+          + are ignored and overwritten, never deleted ([idempotency](doc
+          +s/decisions/idempotency.md)).                                 
+       76 +- **A per-user limit on total bookings** (ASSUMPTIONS 1.3): th
+          +e brief does not ask for one.                                 
+       77 +- **The position in a waitlist join's `201` is a snapshot.** D
+          +uring a burst of joins it can be a few places off; `GET /me` i
+          +s always exact. Counting under a lock on every join would slow
+          + all joins (ASSUMPTIONS 2.9).                                 
+       78 +- **With every worker down**, ended holds in a section with a 
+          +queue stay held back until a worker starts. Open pages show th
+          +em as held until then ([settlement-hand-off](docs/decisions/se
+          +ttlement-hand-off.md)). Seats in a section with no queue go ba
+          +ck on sale at once, without a worker.                         
+       79 +- **Metrics and alerts.** DESIGN.md lists what we would watch;
+          + nothing exports metrics yet.                                 
+       80 +                                                              
+       81 +## What we would do next with more time                       
+       82 +                                                              
+       83 +1. **Scale the live updates.** Use a versioned change stream a
+          +nd an in-memory map per instance instead of a full re-read on 
+          +every reconnect. Tune nginx for many open streams. This and th
+          +e other limits at 200,000 people are in [DESIGN.md §2](DESIGN.
+          +md#2-what-breaks-first-at-50000-seats-and-200000-people).     
+       84 +2. **Add the transactional outbox** for live-update publishes.
+       85 +3. **Add metrics and alerts**: the correctness alarms of DESIG
+          +N.md §3 first (double bookings, unsettled holds, deadlocks).  
+       86 +4. **Clean up idempotency records** with a periodic delete in 
+          +batches, or a table partitioned by day.                       
+       87 +5. **Protect against resellers**: a per-user booking limit, an
+          +d a real login so a name cannot be impersonated.              
+       88 +6. **Add CI** that runs `pnpm check`, then the Docker-only tes
+          +ts and `pnpm load` on every push.                             
+       89 +                                                              
+       90 +## Live updates                                               
+       91 +                                                              
+       92 +The page gets seat changes by **server push: server-sent event
+          +s read with `fetch`**, not by polling ([ASSUMPTIONS 4](docs/AS
+          +SUMPTIONS.md#4-live-updates), [live-updates](docs/decisions/li
+          +ve-updates.md)).                                              
+       93 +                                                              
+       94 +- **Why push.** Polling every second from every open page make
+          +s load grow with the number of viewers, which is exactly the p
+          +roblem at 200,000 people. With push, load grows with the numbe
+          +r of changes.                                                 
+       95 +- **Why `fetch` and not `EventSource` or WebSocket.** The brow
+          +ser's `EventSource` and `WebSocket` cannot send a custom heade
+          +r, and the brief requires `X-User-Id` on every request. A `fet
+          +ch` stream sends it as a real header and goes through the same
+          + check as every other request. Putting the user id in the URL 
+          +or in a cookie would not be the header the brief names. The pa
+          +ge only listens, so a one-way stream is all it needs.         
+       96 +- **How it works.** Every committed change (from either API in
+          +stance or either worker) is announced on a Redis channel, nami
+          +ng the seats that changed. Each API instance re-reads those se
+          +ats and sends every viewer the status as that viewer sees it, 
+          +`mine` included.                                              
+       97 +- **Reconnecting.** On every (re)connection the page re-reads 
+          +the whole map once, so nothing is missed. After a drop it show
+          +s "Reconnecting…" and retries with backoff. The page sends no 
+          +request on a timer.                                           
+       98 +                                                              
+       99 +## AI sessions                                                
+      100 +                                                              
+      101 +The work was planned with an AI chat assistant (Claude), then 
+          +built by Claude Code agents, one task at a time, several in pa
+          +rallel worktrees. The logs are in [`docs/ai-sessions/`](docs/a
+          +i-sessions/):                                                 
+      102 +                                                              
+      103 +- **The planning chat** (Claude chat, where the task prompts w
+          +ere written): LINK TO THE ORIGINAL CHAT                       
+      104 +- [`…-planning-sharedcore-foundation.txt`](docs/ai-sessions/20
+          +26-12-15-201158-planning-sharedcore-foundation.txt): tasks 01 
+          +and 02, the foundation (schema, enums, Docker, nginx) and the 
+          +shared booking core, with the owner's answers to the agent's q
+          +uestions.                                                     
+      105 +- `…-task-03a-holds-api.txt`, `…-task-03b-workers.txt`, `…-tas
+          +k-03c-waitlist-endpoints-and-me.txt`, `…-task-03d-web-page.txt
+          +`: the four features, built in parallel.                      
+      106 +- `…-task-04-live-seat-updates-by-server-push.txt`, `…-task-05
+          +-load-script.txt`, `…-task-06-ui-polish.txt`, `…-task-07-human
+          +-chaos-load-test-black-box.txt`.                              
+      107 +                                                              
+      108 +The commit history shows each task on its own branch, merged w
+          +ithout squashing.                                             
+      109 +                                                              
+      110 +## Where the AI was wrong                                     
+      111 +                                                              
+      112 +Each item gives what the AI did, how it was found, and what ch
+          +anged, with the evidence. "Planning AI" is the Claude chat tha
+          +t wrote the task prompts; the other items are Claude Code agen
+          +ts. Line numbers refer to the files in `docs/ai-sessions/`.   
+      113 +                                                              
+      114 +1. **A rule copied without adapting it.**                     
+      115 +   - *What happened:* the Task 01 agent wrote CLAUDE.md from a
+          + reference project and kept its "Never push, never touch `main
+          +`. The owner merges." (f81172b), although the task asked it to
+          + adapt, not copy (planning log, lines 42 to 43). The later tas
+          +ks told agents to merge and push, which contradicted the rule.
+      116 +   - *How it was found:* the Task 03c agent reported the confl
+          +ict: "CLAUDE.md says never push and never touch main, but this
+          + task's instructions said to merge and push" (03c log, line 31
+          +4).                                                           
+      117 +   - *What changed:* the rule was replaced in 203d3b8, "rules:
+          + agents merge their task branch into main and push it".       
+      118 +2. **nginx resolved the API addresses only at startup.**      
+      119 +   - *What happened:* after the stack was recreated for the po
+          +rt change, an API container came back with a new address, and 
+          +nginx kept sending every request to the other instance.       
+      120 +   - *How it was found:* by a test. The foundation test "answe
+          +rs GET /health from both API instances" failed (planning log, 
+          +lines 4498 and 4523: "nginx caches the API containers' IPs at 
+          +startup and sends traffic to a stale one after recreation").  
+      121 +   - *What changed:* in e52416c, nginx asks Docker's DNS again
+          + every 5 seconds (`resolver … valid=5s`, `server … resolve`). 
+      122 +3. **A bug reported without testing it.**                     
+      123 +   - *What happened:* the Task 03d (web page) agent reported t
+          +hat "/events/:id/seats, /me, the hold endpoints and the waitli
+          +st endpoints all answer 404" (03d log, lines 149 to 151).     
+      124 +   - *How it was found:* the owner replied that `/seats` had e
+          +xisted since Task 01 and asked for the cause (line 220). The a
+          +gent admitted: "I had only curled /me, which 404s, and wrongly
+          + listed /seats as broken" (line 236), and "I put /seats on tha
+          +t list without testing it, and I was wrong to" (line 611).    
+      125 +   - *What changed:* nothing in the code, because there was no
+          + bug. The evidence is the session log only.                   
+      126 +4. **The first workers could deadlock.**                      
+      127 +   - *What happened:* a settlement expired its own hold first,
+          + then the other waiting users' holds. Two settlements whose ho
+          +ld owners each waited in the other's section locked two holds 
+          +in opposite orders.                                           
+      128 +   - *How it was found:* the agent suspected it while re-check
+          +ing its lock order (03b log, line 596). It then wrote a test, 
+          +which hit PostgreSQL's "deadlock detected" on every run with t
+          +he old code (lines 652 and 862).                              
+      129 +   - *What changed:* in ce099ba, every hold a settlement ends 
+          +is locked in id order before any waitlist entry. The test is i
+          +n `tests/integration/offers.test.ts`, and the decision is in [
+          +settling-a-hold](docs/decisions/settling-a-hold.md).          
+      130 +5. **Screenshot scenes that did not prove what they claimed.**
+      131 +   - *What happened:* three error scenes (gap, unavailable, ra
+          +te limit) passed only because a `NOT_FOUND` alert appeared, an
+          +d any alert satisfied the check (03d log, lines 414 to 416 and
+          + 632). In the offer scene, filling section D ran into another 
+          +user's hold, and a `.catch(() => {})` swallowed the error, so 
+          +the section never filled (line 903).                          
+      132 +   - *How it was found:* the agent checked each screenshot aga
+          +inst the state it claimed to show.                            
+      133 +   - *What changed:* each error scene now waits for its own co
+          +de's message. This was fixed before the script's first commit,
+          + 66fe35b. The swallowed error was removed in d0c15d5, "tests: 
+          +make every screenshot scene prove its own state".             
+      134 +6. **A flaky test from the wrong wait.**                      
+      135 +   - *What happened:* the dropped-connection test of the live 
+          +updates waited for the `/me` read, which can land before the s
+          +eat map is applied.                                           
+      136 +   - *How it was found:* it failed once in a full run after pa
+          +ssing twice alone (task-04 log, lines 741 to 749: "a bug in my
+          + test client rather than the product").                       
+      137 +   - *What changed:* the test client now logs a `map` entry on
+          +ce the full map is applied, and the test waits for it ("Stable
+          + across 5 runs", line 757). This was fixed before the first co
+          +mmit of those files (c2e264b), so the session log is the only 
+          +evidence.                                                     
+      138 +7. **The chaos script's own false alarms, and a check that sil
+          +ently did not run.**                                          
+      139 +   - *What happened:* the first full run flagged 16 failures o
+          +f check X2. They came from the script itself: it compared `/me
+          +` with what each simulated person believed before taking the s
+          +erver's answer (task-07 log, lines 402 and 669). Later, in a l
+          +ong run, the opening burst took all 500 seats in 2.4 s, so the
+          + look-alike-names check never ran, and the run still passed.  
+      140 +   - *How it was found:* by reading the failure details, and b
+          +y checking which scenarios actually happened in the long run. 
+      141 +   - *What changed:* the X2 fix came before the first commit (
+          +911b2aa), so the session log is the only evidence for it. In d
+          +f03669, the look-alike pair waits until a seat comes free, and
+          + the summary says whether that check was exercised. Only this 
+          +scenario reports "exercised / not exercised"; the other checks
+          + are evaluated on every run.                                  
+      142 +8. **Planning AI: "live.ts is the only page file that changes"
+          +.**                                                           
+      143 +   - *What happened:* the Task 04 prompt said so (task-04 log,
+          + line 48). Followed literally, every pushed change would make 
+          +every viewer re-read the whole map, which defeats the point of
+          + push.                                                        
+      144 +   - *How it was found:* the coding agent raised it before bui
+          +lding: "every push would make every viewer re-read the full ma
+          +p, so cost = viewers × changes, which defeats the reason for p
+          +ush" (lines 85 to 89).                                        
+      145 +   - *What changed:* the owner chose "live.ts plus small wirin
+          +g". The page applies the pushed statuses (5a24f4b).           
+      146 +9. **Planning AI: "with Redis down no hold can be created anyw
+          +ay".**                                                        
+      147 +   - *What happened:* this was given as the reason that a lost
+          + publish could only come from a process dying between commit a
+          +nd publish (task-04 log, line 1044).                          
+      148 +   - *How it was found:* the coding agent corrected it. Only c
+          +reating a hold needs Redis, for the rate limit. Confirm, cance
+          +l and joining or leaving the waitlist use no Redis before they
+          + commit, so they can commit and lose their announcement. The d
+          +ecision stood anyway, for a reason the agent found: when Redis
+          + comes back, every API instance tells all its viewers to re-re
+          +ad everything (lines 1095 to 1104).                           
+      149 +   - *What changed:* the corrected reasoning is in 687150c ([l
+          +ive-updates](docs/decisions/live-updates.md), "Known limit"). 
+      150 +10. **Planning AI: it first advised against the gap rule.**   
+      151 +    - *What happened:* the owner kept the rule as a product de
+          +cision ([ASSUMPTIONS 1.1](docs/ASSUMPTIONS.md#11-a-hold-may-no
+          +t-create-a-new-isolated-single-seat)), and later refined it wi
+          +th the agent (planning log, lines 3872 to 3884).              
+      152 +    - *Evidence:* the advice itself was given in the planning 
+          +chat, which is not in this repository, so the repository has n
+          +o evidence for it. The rule has been in ASSUMPTIONS.md since t
+          +he first commit (71585dc).                                    
+      153 +                                                              
+      154 +## Results                                                    
+      155 +                                                              
+      156 +The latest runs, from a fresh clone on a fresh stack, through 
+          +Docker only. The full reports are [`docs/load-results.md`](doc
+          +s/load-results.md) and [`docs/chaos-results.md`](docs/chaos-re
+          +sults.md).                                                    
+      157 +                                                              
+      158 +RESULTS                                                       
+      159 +                                                              
+      160  ## Layout
+      161  
+      162  ```
+       41 -core/db              how the server reaches PostgreSQL: client
+          -, SQL-file migrations, the database clock                     
+       42 -packages/contracts   the API's request, response and error sha
+          -pes, shared by the server and the page                        
+       43 -packages/i18n        every user-facing text, in English and Ar
+          -abic                                                          
+       44 -packages/booking     the booking rules as pure functions, shar
+          -ed by the API and the workers                                 
+       45 -packages/database    the schema: migrations (plain SQL), table
+          - and enum types, the seed                                     
+       46 -packages/events      reads the events                         
+       47 -packages/seats       who has each seat now (the seat_states vi
+          -ew), the seat map, and how a hold begins and ends             
+       48 -packages/settlement  the hand-off from an ended hold to the wo
+          -rkers: queue, job ids, recovery query                         
+       49 -packages/release     what a worker does with an ended hold: ex
+          -pire it, release its seats, offer them to the waitlist        
+       50 -apps/api             NestJS HTTP API                          
+       51 -apps/worker          NestJS background worker                 
+       52 -apps/web             Next.js page                             
+       53 -apps/migrate         applies migrations and seeds, then exits 
+       54 -tests/               integration tests (tests/integration) and
+          - the load script (tests/load)                                 
+       55 -tools/               the fast checks (pnpm layers, pnpm enums)
+          - and pnpm stack:env                                           
+       56 -infra/nginx          the reverse proxy in front of the two API
+          - instances                                                    
+      163 +core/db                how the server reaches PostgreSQL: clie
+          +nt, SQL-file migrations, the database clock                   
+      164 +packages/contracts     the API's request, response and error s
+          +hapes, shared by the server and the page                      
+      165 +packages/i18n          every user-facing text, in English and 
+          +Arabic                                                        
+      166 +packages/booking       the booking rules as pure functions (th
+          +e gap rule, an offer's seats)                                 
+      167 +packages/database      the schema: migrations (plain SQL), tab
+          +le and enum types, the seed                                   
+      168 +packages/events        reads the events                       
+      169 +packages/seats         who has each seat now (the seat_states 
+          +view), the seat map, how a hold begins and ends               
+      170 +packages/settlement    the hand-off from an ended hold to the 
+          +workers: queue, job ids, recovery query                       
+      171 +packages/release       what a worker does with an ended hold: 
+          +expire it, release its seats, offer them                      
+      172 +packages/holds         create, confirm and cancel a hold, with
+          + the rate limit and idempotency                               
+      173 +packages/waitlist      join and leave a section's queue, and t
+          +he live position                                              
+      174 +packages/me            GET /me: the user's hold, bookings and 
+          +waitlist entries                                              
+      175 +packages/changes       announces every committed change on Red
+          +is                                                            
+      176 +packages/live          the live stream each API instance serve
+          +s                                                             
+      177 +packages/live-client   the page's side of the live stream, sha
+          +red with the tests                                            
+      178 +apps/api               NestJS HTTP API                        
+      179 +apps/worker            NestJS background worker               
+      180 +apps/web               Next.js page                           
+      181 +apps/migrate           applies migrations and seeds, then exit
+          +s                                                             
+      182 +tests/                 integration tests, the load script and 
+          +the chaos script                                              
+      183 +tools/                 the fast checks (pnpm layers, pnpm enum
+          +s) and pnpm stack:env                                         
+      184 +infra/nginx            the reverse proxy in front of the two A
+          +PI instances                                                  
+      185  ```
+      186  
+      187  Imports flow one way: `apps` and `tests` → `packages` → `core`
+           . `pnpm layers` enforces it.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Branch is ready. Before merging I'll confirm pnpm check exits 0 and that main
+  hasn't moved.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cmp 2026-12-15-231929-task-07-human-chaos-load-test-black-box.txt
+      ../esb-08/docs/ai-sessions/2026-12-15-231929-task-07-human-chaos-load-test
+      -black-box.txt && rm…)
+  ⎿  cf5f478 Merge task 08: reviewer experience and final docs
+  ⎿  Updated .claude\skills\test-rules\SKILL.md +15 -2
+  ⎿  Updated CLAUDE.md +4 -2
+  ⎿  Created DESIGN.md +59
+  ⎿  Updated Dockerfile +6
+  ⎿  Updated README.md +158 -32
+  ⎿  … +4 files changed
+     2026-12-15-231929-task-07-human-chaos-load-test-black-box.txt 
+     (deleted)
+     docker-compose.yml
+     docs\ai-sessions\2026-12-15-231929-task-07-human-chaos-load-test-black
+     -box.txt
+     +1 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● Merged and pushed; I'm doing the final run from a fresh GitHub clone using
+  only Docker, on its own project name and ports since review-check already
+  holds the defaults. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The stack is up (23 s, with a warm build cache). Running the tests through
+  Docker:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Three tests failed on the fresh stack, though all 149 passed on my slot-8
+  stack earlier. Reading the failure details:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Every request in those tests went to a single API instance. I'll check whether
+  api-2 restarted or nginx lost it:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The test containers recreated the migrate and API services, which caused nginx
+  to briefly lose the API addresses and made my earlier passing run luck. I'm
+  removing the tests service's depends_on so it no longer touches the stack. 
+  · summary
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(~\Desktop\projects\esb-08\docker-compose.yml)
+  ⎿  Added 2 lines
+      139    # The tests and the load scripts in a container, for a machi
+           ne with only Docker. Not started by
+      140    # `docker compose up` (profile); `docker compose run --rm te
+           sts [test | load | load:chaos quick]`
+      141    # runs one against this stack. Results files land in the hos
+           t's docs/.
+      142 +  # No depends_on: with one, `run` recreated migrate and both 
+          +API instances under the running                               
+      143 +  # tests, and nginx sent everything to one instance until it 
+          +resolved the new addresses.                                   
+      144    tests:
+      145      profiles: ['tests']
+      146      build:
+
+● Update(~\Desktop\projects\esb-08\docker-compose.yml)
+  ⎿  Removed 3 lines
+      154        REDIS_URL: redis://redis:6379
+      155      volumes:
+      156        - ./docs:/repo/docs
+      157 -    depends_on:                                               
+      158 -      nginx:                                                  
+      159 -        condition: service_started                            
+      157  
+      158  volumes:
+      159    postgres-data:
+
+● Before committing, I'll check the fix on the fresh-clone stack: run the tests
+  again and confirm no container gets recreated.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● With depends_on gone, all 149 pass and no container is recreated. Now updating
+  the README and committing the fix:
+
+  Ran 1 shell command (ctrl+o to expand)
+● Merging and pushing the fix, then starting over from a new clone and a new
+  stack for the final runs:
+
+● Bash(git merge --no-ff -q task/08-reviewer-docs -m "Merge task 08 follow-up:
+      the tests container leaves the stack alone…)
+  ⎿  3895e5b Merge task 08 follow-up: the tests container leaves the stack
+     alone
+      Network esb-fresh_default Removed
+     … +9 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated README.md +2 -2
+  ⎿  Updated docker-compose.yml +2 -3
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 10m)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● 149 of 149 pass on the fresh clone, and the load script ran. Reading the load
+  output, then starting a fresh stack for the chaos run:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The quick chaos run passes all 13 checks, and the look-alike check ran this
+  time. Next I'll copy both reports into the branch and add the results to the
+  README.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The duration row still says "about 1.5 min", which is close enough to the
+  measured 75 s, so I'll leave it. Committing:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(git merge --no-ff -q task/08-reviewer-docs -m "Merge task 08: the
+      fresh-clone results…)
+  ⎿  a90a30b Merge task 08: the fresh-clone results
+     ## main...origin/main
+      Network esb-fresh_default Removed
+     … +3 lines (ctrl+o to expand)
+  ⎿  Shell cwd was reset to 
+     C:\Users\mohamadaljeiawi\Desktop\projects\event-seat-booking
+  ⎿  Updated README.md +16
+  ⎿  Updated docs\chaos-results.md +70 -72
+  ⎿  Updated docs\load-results.md +12 -12
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+  ⎿  (timeout 5m)
+
+● Task 08 is done and merged into main with --no-ff (latest merge a90a30b), and
+  main is pushed. A fresh clone from GitHub, with only Docker, passed the tests,
+  the load script and a quick chaos run. The first fresh-clone attempt failed
+  because of a bug in the new Docker runner; I fixed it and reran everything on
+  a new clone.
+
+  Fresh-clone run outputs
+
+  I cloned main from GitHub into an empty folder (no node_modules) and used only
+  Docker. Your review-check stack was using the default ports, so I left it
+  running and gave this stack its own project name and ports through environment
+  variables.
+
+  ┌───────┬───────────────────────────────┬──────────────────────────────────┐
+  │ Step  │            Command            │              Result              │
+  ├───────┼───────────────────────────────┼──────────────────────────────────┤
+  │       │                               │ healthy in 22 s (build cache was │
+  │ Start │ docker compose up --build -d  │  warm, so I could not time a     │
+  │       │                               │ cold first build)                │
+  ├───────┼───────────────────────────────┼──────────────────────────────────┤
+  │ Tests │ docker compose run --rm tests │ 19 files, 149 of 149 passed, T1  │
+  │       │                               │ to T5 included, 75 s             │
+  ├───────┼───────────────────────────────┼──────────────────────────────────┤
+  │ Load  │ docker compose run --rm tests │ passed, 6 s                      │
+  │       │  load                         │                                  │
+  ├───────┼───────────────────────────────┼──────────────────────────────────┤
+  │       │ down -v, up -d, then docker   │                                  │
+  │ Chaos │ compose run --rm tests        │ PASS, all 13 checks, 1 min 52 s  │
+  │       │ load:chaos quick              │                                  │
+  └───────┴───────────────────────────────┴──────────────────────────────────┘
+
+  The runner bug: the first fresh-clone attempt had 3 tests fail: two waitlist
+  tests and one live-updates test that check both API instances answered. The
+  new tests service had a depends_on that made docker compose run recreate
+  migrate and both API containers just as the tests started. nginx then sent
+  everything to one instance until it found their new addresses. I removed the
+  depends_on, so the runner no longer starts or touches the stack, and the
+  README says to start the stack first (ca3ec3e). My earlier test run on my own
+  stack had passed only because of timing.
+
+  Side note on nginx: during that bad run, nginx stayed on one instance for more
+  than 5 seconds after the recreate, even though it is set to re-resolve every
+  5 s. I did not change it because this task changes no system behaviour, but it
+  may be worth a look.
+
+  What else changed
+
+  - Docker runner: a tests stage in the Dockerfile and a tests service behind a
+    profile, so docker compose up doesn't start it. The reports land in your
+    docs/ folder, and the host commands are unchanged.
+  - CLAUDE.md and the test-rules skill: they now list pnpm load:chaos and the
+    Docker runner, in their own commit.
+  - README: rewritten in the order you asked. It still has the placeholder LINK 
+    TO THE ORIGINAL CHAT in the AI sessions section for you to fill in.
+  - DESIGN.md: about 1,000 words, so within two pages. The rejected approach is
+    storing seat status as a column.
+  - Task 07 session log: it was untracked at the repo root, so I moved it into
+    docs/ai-sessions/.
+
+  Where I was unsure in the docs
+
+  - Item 4 (deadlock): the agent first suspected it while re-reading its own
+    lock order, then wrote a test that hit "deadlock detected" every run. I
+    wrote it that way, not as "found by a test".
+  - Item 5 (screenshots): the NOT_FOUND check was fixed before the screenshot
+    script's first commit (66fe35b). Only the swallowed error has a fix commit
+    of its own (d0c15d5).
+  - Items 6 and 7a (flaky test, 16 false alarms): both were fixed before the
+    first commit, so the only evidence is the session logs. The README cites
+    their line numbers.
+  - Item 7b: only the look-alike-names check reports whether it ran, not every
+    check. The README says exactly that.
+  - Items 8 and 9: in the repo these appear as your task prompt and your
+    message, not as the planning AI's words. I followed your attribution. For
+    item 9 the log says "no hold can be created", not "no request can commit",
+    and I quoted the log.
+  - Item 10 (gap rule): I found no evidence in the repo. The item stays in the
+    README with a note that the advice was given in the planning chat, which
+    isn't in the repo.
+  - Impersonation: no decision record covers it; I took it from the chaos
+    report's "not checked" list.
+  - Several DESIGN.md parts are my own proposals, not taken from the decision 
+    records: the fix for section-wide settlement locks, most of the monitoring
+    list, and the next items at scale (connection pools, the size of the /seats
+    response).
+
+  Load summary for the form
+
+  pnpm load: 1,000 users starting within 5 s, through nginx in front of 2 API 
+  instances (fresh clone, Docker only)
+  Seats booked (database):          500 of 500 (223 bookings by 223 users)
+  Double bookings found (database): 0
+  Failed requests:                  194 of 1640, all expected: SEAT_GAP 176, 
+  SEAT_UNAVAILABLE 18; 0 faults (5xx/network)
+  95th percentile response time:    8 ms (all 1640 requests)
+  Total run time:                   5.0 s
+
+  The raw outputs of the final runs are in esb-final-test.txt,
+  esb-final-load.txt and esb-final-chaos.txt in your projects folder, outside
+  the repo. The task worktree esb-08 is still there, like the earlier task
+  worktrees.
+
+✻ Churned for 21m 4s · done 11:40 PM
