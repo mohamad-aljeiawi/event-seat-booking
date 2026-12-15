@@ -155,6 +155,22 @@ Each item gives what the AI did, how it was found, and what changed, with the ev
 
 The latest runs, from a fresh clone on a fresh stack, through Docker only. The full reports are [`docs/load-results.md`](docs/load-results.md) and [`docs/chaos-results.md`](docs/chaos-results.md).
 
+**Integration tests** (`docker compose run --rm tests`): 19 files, **149 tests passed**, T1 to T5 included, in 74 s.
+
+**`pnpm load`** (1,000 users starting within 5 s):
+
+| Measure                          | Value                                                                                                |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Seats booked (database)          | **500** of 500 (223 bookings by 223 users)                                                           |
+| Double bookings found (database) | **0**                                                                                                |
+| Failed requests                  | 194 of 1640, by code: `SEAT_GAP` 176, `SEAT_UNAVAILABLE` 18; 0 faults (5xx or network), 0 unexpected |
+| 95th percentile response time    | **8 ms** over all 1640 requests                                                                      |
+| Total run time                   | **5.0 s**                                                                                            |
+
+Requests were split evenly over the API instances (api-1 820, api-2 820). 583 users found the event sold out before they could send a hold. Both refusal codes are the rules working: someone else took the seat first (R3), or the pick would leave a single seat alone (ASSUMPTIONS 1.1).
+
+**`pnpm load:chaos quick`**: **PASS**, all 13 checks (C1 to C10, X1 to X3). 602 people sent 5045 requests in 110 s, and 23 database snapshots were checked during the run. The overall p95 was 12 ms, with zero 5xx responses. The look-alike-names check ran this time. The last long run (12 minutes, real expiries handing seats to the waitlist) also passed; see the history of `docs/chaos-results.md` (54f82c2).
+
 ## Layout
 
 ```
