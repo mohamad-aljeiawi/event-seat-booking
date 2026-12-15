@@ -114,6 +114,17 @@ describe('holds API', () => {
       expect(await db.selectFrom('holds').select('id').execute()).toEqual([]);
     });
 
+    it('answers every 400 before any 409: a wrong request says so first', async () => {
+      await held('alice', ['A-1-1']);
+      await seedHold(db, { eventId, userId: 'bob', seatIds: ['A-2-1'] });
+      const refused = await hold('alice', { seatIds: ['A-2-1', 'F-1-1'] });
+      expect(refusal(refused, 400, 'INVALID_REQUEST').message).toContain('F-1-1');
+
+      await seedWaitingEntry(db, { eventId, userId: 'carol', section: 'E' });
+      refusal(await hold('carol', { seatIds: ['A-11-1'] }), 400, 'INVALID_REQUEST');
+      refusal(await hold('carol', { seatIds: ['A-1-1', 'A-1-1'] }), 400, 'INVALID_REQUEST');
+    });
+
     it('answers 404 EVENT_NOT_FOUND for an unknown event', async () => {
       for (const id of ['nope', '00000000-0000-4000-8000-000000000000'])
         refusal(

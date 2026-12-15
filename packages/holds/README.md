@@ -4,7 +4,7 @@ The three hold endpoints a user calls, each one transaction that takes the per-u
 
 Surface:
 
-- `createHold(deps, { eventId, userId, idempotencyKey?, body })`: `POST /events/:eventId/holds`. Counts against the rate limit, parses the body, refuses `ON_WAITLIST` and `ACTIVE_HOLD_EXISTS`, locks the selection's rows, applies the gap rule (`checkGaps`), opens the hold (`openHold`), then hands it to the workers (`enqueueExpiry`).
+- `createHold(deps, { eventId, userId, idempotencyKey?, body })`: `POST /events/:eventId/holds`. Counts against the rate limit, then checks in this order (`docs/decisions/hold-check-order.md`): `EVENT_NOT_FOUND`; `INVALID_REQUEST` for the body, then for seat ids the event does not have; `ON_WAITLIST`; `ACTIVE_HOLD_EXISTS`; then locks the selection's rows, applies the gap rule (`checkGaps`), opens the hold (`openHold`), then hands it to the workers (`enqueueExpiry`).
 - `confirmHold(deps, { holdId, userId, idempotencyKey? })`: `POST /holds/:holdId/confirm`. `endHold(…, 'CONFIRMED')` and the booking, in one transaction (R5).
 - `cancelHold(deps, { holdId, userId })`: `DELETE /holds/:holdId`. `endHold(…, 'CANCELLED')`, then `enqueueSettle('cancel')` after the commit (R6).
 - `Reply`: what create and confirm answer, `{ status, body }`, refusals included: a key's first response is replayed exactly, refusals too.

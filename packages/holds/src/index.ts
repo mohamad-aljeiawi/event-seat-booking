@@ -18,6 +18,7 @@ import {
   selectHasLiveHold,
   selectHoldStatus,
   selectIsWaiting,
+  selectUnknownSeatIds,
 } from './data.ts';
 import { respond, type Reply } from './respond.ts';
 
@@ -116,6 +117,11 @@ async function holdSeats(
       `body: ${parsed.error.issues.map((i) => [...i.path, i.message].join(': ')).join('; ')}`,
     );
   const { seatIds } = parsed.data;
+  // A request that is wrong in itself says so before anything about the user or the seats: every
+  // 400 comes before any 409 (docs/decisions/hold-check-order.md).
+  const unknown = await selectUnknownSeatIds(tx, eventId, seatIds);
+  if (unknown.length > 0)
+    throw new AppError('INVALID_REQUEST', {}, `unknown seat ids: ${unknown.join(', ')}`);
 
   if (await selectIsWaiting(tx, eventId, userId)) throw new AppError('ON_WAITLIST');
   if (await selectHasLiveHold(tx, eventId, userId)) throw new AppError('ACTIVE_HOLD_EXISTS');
@@ -124,9 +130,6 @@ async function holdSeats(
   // that are each fine alone cannot leave an isolated seat together.
   const rows = await lockSeats(tx, eventId, { rowsOf: seatIds });
   const selected = rows.filter((s) => seatIds.includes(s.seatId));
-  const unknown = seatIds.filter((id) => !selected.some((s) => s.seatId === id));
-  if (unknown.length > 0)
-    throw new AppError('INVALID_REQUEST', {}, `unknown seat ids: ${unknown.join(', ')}`);
 
   // A seat that is not free is SEAT_UNAVAILABLE, from openHold (R3); the gap rule reads free seats.
   if (selected.every((s) => s.free)) {
