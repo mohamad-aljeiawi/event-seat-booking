@@ -8,20 +8,23 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 
 ## 1. Holding seats
 
-### 1.1 No isolated single seat may be left in a row
+### 1.1 A hold may not create a new isolated single seat
 
 **Task says:** A user selects 1 to 6 seats. The task puts no rule on the shape of the selection.
 
-**Decision:** A hold is rejected if it would leave a single free seat isolated in a row. An isolated seat is a free seat whose two neighbours in the same row are taken (held or booked) or are the end of the row.
+**Decision:** A hold is rejected if it creates a new isolated seat anywhere in a row it touches. An isolated seat is a free seat whose two neighbours in the same row are taken (held or booked) or are the end of the row.
 
-- Filling an existing gap is always allowed. Taking the isolated seat itself helps the venue.
+- **New** means isolated after the hold but not before it. An isolated seat that already exists in the row does not block a hold that creates no new one. Taking an isolated seat itself is always allowed: it helps the venue.
+- **Exception, a free run of exactly 2 seats:** taking one of them is allowed, even though the other is then left alone.
+- **Example:** in a free run of 3 seats (2, 3, 4) between taken seats, taking seat 3 leaves 2 and 4 isolated, so it is rejected. Taking 2 or 4 is allowed, because it leaves 2 adjacent seats for someone else. Taking all three is allowed.
+- Free and taken are read as everyone sees the map at that moment: seats held back for the queue (2.5) count as taken, and seats of an expired hold in a section with no queue count as free.
+- Rejection: `409 SEAT_GAP`, with `"isolated"`, the seats the hold would leave alone, and `"alternatives"`, up to 3 other selections of the same number of seats in the same section that are free and break no part of this rule, closest to the requested seats first. For a request of `B-4-3` in the example above: `"alternatives": [["B-4-2"], ["B-4-4"]]`. The page shows them ("take 2 or 4 instead of 3") and lets the user hold one in a click.
 - The rule applies only to seats a user picks by hand. It does not apply to:
   - seats released by an expiry or a cancel: a gap left that way is normal, not abuse;
   - waitlist offers: the system picks those seats itself and prefers adjacent seats (see 2.6).
 - The check runs inside the same database transaction as the hold, with the affected rows locked. Two holds can each be valid alone and still create an isolated seat together if they run at the same moment. Locking the row prevents that.
-- Rejection: `409 SEAT_GAP`, with `"isolated": [seat ids]` listing the seats that would be left alone.
 
-**Why:** Without this rule, one user (or a bot) can pick scattered seats and leave single seats all over the venue that almost nobody will buy. The venue loses real sales. This is a known rule in ticketing systems. We chose the "no isolated seat" form over "all seats must be consecutive in one row", because the strict form also blocks normal cases, such as a family that wants 4 seats when no row has 4 free seats in a line.
+**Why:** Without this rule, one user (or a bot) can pick scattered seats and leave single seats all over the venue that almost nobody will buy. The venue loses real sales. This is a known rule in ticketing systems. We chose "no new isolated seat" over "all seats must be consecutive in one row", because the strict form also blocks normal cases, such as a family that wants 4 seats when no row has 4 free seats in a line. Only new isolated seats count, so a gap someone else left never blocks a buyer who makes it no worse. A pair is the exception because it can only ever become one single seat: refusing a buyer who wants one seat of it would leave both unsold. The alternatives turn a refusal into a choice the user can take at once, in the spirit of 1.2.
 
 **Effect on the load script:** The load script picks 1 to 4 random free seats, as the task requires. Some of those requests will be rejected with `SEAT_GAP`, and they show up under that code in the "failed requests by error code" output. This is expected, not a fault.
 
@@ -94,7 +97,7 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 
 - A hold is expired the moment the database clock passes its `expiresAt`, even if no worker has processed it yet. Confirm rejects it from that moment (R4, R5).
 - If the section has at least one `waiting` entry, the released seats **are not shown or sold as free** until the worker has handled them. They stay unavailable (shown as `held` to everyone) until they either become an offer or go back on sale.
-- If the section has no waiting entries, the released seats are free at once.
+- If the section has no waiting entries, the released seats are free at once: from the moment the database clock passes `expiresAt`, before any worker runs. The seat map shows them `free`, and a new hold may take them; that hold's own transaction releases the expired hold's claim on them first. No worker is needed for a seat to go back on sale.
 
 **Why:** Without this, there is a window of a second or two after a release in which a new buyer can take seats that belong to the queue. That buyer would win a race the queue was meant to prevent, and the person who waited would lose their turn. Holding the seats back keeps the order of the queue fair.
 
@@ -133,6 +136,21 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 
 ---
 
+Once an entry no longer waits (`offered` or `cancelled`), its `position` is `null`: it has no place in the queue any more.
+
+### 2.10 Leaving the waitlist
+
+**Task says:** `DELETE /waitlist/:entryId → 204`. Nothing about other cases.
+
+**Decision:**
+
+- The user's own `waiting` entry: `204`, and the entry becomes `cancelled`.
+- An unknown entry, or another user's entry: `404 WAITLIST_ENTRY_NOT_FOUND`.
+- An entry that is already `offered` or `cancelled`: `409 WAITLIST_ENTRY_NOT_ACTIVE`. An offer is a hold: the user cancels it with `DELETE /holds/:holdId`.
+- These cases are rare (a second tab, a double click, an offer that arrives as the user leaves), but the API answers each clearly and the page handles both: it refreshes the user's waitlist and shows the message.
+
+**Why:** It mirrors `DELETE /holds/:holdId` (`404 HOLD_NOT_FOUND`, `409 HOLD_NOT_ACTIVE`). Another user's entry answers 404, as the task does for holds, so the API never reveals that someone else's entry exists.
+
 ## 3. Requests
 
 ### 3.1 Rate limit
@@ -159,6 +177,35 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 
 ---
 
+### 3.4 X-User-Id on every request, `/health` included
+
+**Task says:** "Every request needs the X-User-Id header", and lists `GET /health` among the endpoints.
+
+**Decision:** `GET /health` requires `X-User-Id` like every other endpoint, and answers `400 INVALID_REQUEST` without it. Everything that calls it sends one: the Docker health checks (`X-User-Id: healthcheck`), the tests and the load script.
+
+**Why:** The task says every request, and we follow the task.
+
+### 3.5 Names in any script
+
+**Task says:** X-User-Id is any non-empty string up to 50 characters, and the page sends the user's name as X-User-Id.
+
+**Decision:**
+
+- The page sends the name as UTF-8, percent-encoded as RFC 3986 asks (what `encodeURIComponent` does): `محمد` is sent as `%D9%85%D8%AD%D9%85%D8%AF`. The API decodes it, and the decoded value is the user id everywhere.
+- The limit of 1 to 50 characters applies to the decoded value, counted as Unicode characters: 50 Arabic letters are allowed, 51 are not.
+- A value that is not valid percent-encoding answers `400 INVALID_REQUEST`: a broken `%` sequence (`%ZZ`, `100%`), bytes that are not valid UTF-8, a decoded control character, or raw non-ASCII bytes that were not encoded.
+- English, Arabic and any other script round-trip exactly, with no normalization: `José` with a precomposed `é` and `José` with a combining accent are two different users. Plain ASCII without `%` is unchanged by decoding, so `alice` still works as it is.
+
+**Why:** A browser refuses to send a header with characters outside ISO-8859-1, so an Arabic name sent as it is would never leave the page. Percent-encoding UTF-8 is the standard way to carry any text in an ASCII field. Counting decoded characters keeps the task's limit about the name, not about its encoding.
+
+### 3.6 Bookings in `GET /me`
+
+**Task says:** `"bookings": [...]`, with no shape.
+
+**Decision:** Each booking is `{ "bookingId", "seatIds", "bookedAt" }`, with `bookedAt` in UTC, ISO 8601.
+
+**Why:** The page lists the user's confirmed seats; the id and the time make each booking identifiable.
+
 ## 4. Live updates
 
 **Task says:** Seat statuses update within 2 seconds. Polling, server-sent events or websockets: your choice.
@@ -175,8 +222,10 @@ All are additions. The task's codes are unchanged.
 
 | Code | Status | Endpoint | When |
 |---|---|---|---|
-| `SEAT_GAP` | 409 | `POST /events/:eventId/holds` | The hold would leave an isolated single seat in a row. Lists `"isolated"`. |
+| `SEAT_GAP` | 409 | `POST /events/:eventId/holds` | The hold would create a new isolated single seat in a row (1.1). Lists `"isolated"` and `"alternatives"`. |
 | `ON_WAITLIST` | 409 | `POST /events/:eventId/holds` | The user has a waiting waitlist entry. |
 | `SEATS_AVAILABLE` | 409 | `POST /events/:eventId/waitlist` | The section has enough free seats to hold directly. |
 | `ACTIVE_HOLD_EXISTS` | 409 | `POST /events/:eventId/waitlist` | The user has an active hold (task code, reused). |
 | `ALREADY_ON_WAITLIST` | 409 | `POST /events/:eventId/waitlist` | The user already has a waiting entry anywhere in the event (task code, wider scope). |
+| `WAITLIST_ENTRY_NOT_FOUND` | 404 | `DELETE /waitlist/:entryId` | The entry does not exist, or belongs to another user (2.10). |
+| `WAITLIST_ENTRY_NOT_ACTIVE` | 409 | `DELETE /waitlist/:entryId` | The entry is already offered or cancelled (2.10). |
