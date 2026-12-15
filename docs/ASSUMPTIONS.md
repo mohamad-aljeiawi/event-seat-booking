@@ -218,7 +218,7 @@ Once an entry no longer waits (`offered` or `cancelled`), its `position` is `nul
 
 ## 5. New error codes
 
-All are additions. The task's codes are unchanged.
+All are additions. The task's codes are unchanged. This table is the one place that lists every code the task does not.
 
 | Code | Status | Endpoint | When |
 |---|---|---|---|
@@ -229,3 +229,6 @@ All are additions. The task's codes are unchanged.
 | `ALREADY_ON_WAITLIST` | 409 | `POST /events/:eventId/waitlist` | The user already has a waiting entry anywhere in the event (task code, wider scope). |
 | `WAITLIST_ENTRY_NOT_FOUND` | 404 | `DELETE /waitlist/:entryId` | The entry does not exist, or belongs to another user (2.10). |
 | `WAITLIST_ENTRY_NOT_ACTIVE` | 409 | `DELETE /waitlist/:entryId` | The entry is already offered or cancelled (2.10). |
+| `EVENT_NOT_FOUND` | 404 | every `/events/:eventId/...` endpoint | No event has this id. An id that is not a UUID is not found either, not `INVALID_REQUEST`. |
+| `NOT_FOUND` | 404 | any | No endpoint has this method and path. |
+| `INTERNAL_ERROR` | 500 | any | An unexpected failure on the server. The message says nothing about the cause; the server logs it. |
