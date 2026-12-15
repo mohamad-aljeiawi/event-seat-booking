@@ -509,9 +509,16 @@ function nothingStuck(checks: Checks, input: FinalInput, holdsById: Map<string, 
           ? 'held'
           : null;
 
+  // A hold that ended in the last moments may still be on its way to a worker.
+  const endedLongAgo = (h: HoldRow | undefined): boolean =>
+    h !== undefined && span(h)[1] < now - 30_000;
+  // The map and the rows are read a few ms apart: a hold expiring in between reads either way.
+  const expiringNow = (h: HoldRow | undefined): boolean =>
+    h !== undefined && Math.abs(h.expires_at.getTime() - now) < 5000;
+
   for (const c of end.claims) {
     const h = holdsById.get(c.hold_id);
-    if (liveOf(h) === null && queued.has(c.section))
+    if (liveOf(h) === null && queued.has(c.section) && endedLongAgo(h))
       checks.fail(
         'C6',
         `seat ${c.label} is still kept by ended hold ${c.hold_id} (${h?.status}, expired ${h?.expires_at.toISOString()}), and section ${c.section} has a queue: neither offered nor back on sale`,
@@ -524,9 +531,15 @@ function nothingStuck(checks: Checks, input: FinalInput, holdsById: Map<string, 
         `hold ${h.id} expired at ${h.expires_at.toISOString()} and is still ACTIVE: its expiry never ran`,
       );
 
+  let skipped = 0;
   for (const seat of map) {
     const claim = claimOf.get(seat.seatId);
-    const live = liveOf(claim ? holdsById.get(claim.hold_id) : undefined);
+    const hold = claim ? holdsById.get(claim.hold_id) : undefined;
+    if (expiringNow(hold)) {
+      skipped++;
+      continue;
+    }
+    const live = liveOf(hold);
     const expected = live ?? (claim && queued.has(seat.section) ? 'held' : 'free');
     if (seat.status !== expected)
       checks.fail(
@@ -534,6 +547,12 @@ function nothingStuck(checks: Checks, input: FinalInput, holdsById: Map<string, 
         `the map shows ${seat.seatId} ${seat.status}; the database says ${expected}${claim ? ` (hold ${claim.hold_id})` : ''}`,
       );
   }
+
+  if (skipped > 0)
+    checks.note(
+      'C6',
+      `${skipped} seat(s) not compared with the map: their hold expires within 5 s of the final read`,
+    );
 
   const free = new Map<string, number>();
   for (const s of map) if (s.status === 'free') free.set(s.section, (free.get(s.section) ?? 0) + 1);

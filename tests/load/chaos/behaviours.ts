@@ -23,6 +23,12 @@ function fullestSection(p: Person, among: readonly string[] = ['A', 'B', 'C']): 
 const cutOff = (p: Person): number | 'response' =>
   p.random.chance(0.6) ? 'response' : p.random.int(0, 4);
 
+/** Confirms, or with probability `changeOfHeart` decides against it and cancels. */
+async function confirmOrDecline(p: Person, tag: string, changeOfHeart: number): Promise<void> {
+  if (p.hold && p.random.chance(changeOfHeart)) await p.cancel(p.hold.holdId, `${tag}-declined`);
+  else await confirmIfHolding(p, tag);
+}
+
 async function confirmIfHolding(
   p: Person,
   tag: string,
@@ -38,7 +44,7 @@ const decisive: Flow = async (p) => {
   await p.look();
   if (!(await p.buy(p.wantedCount()))) return;
   if (!(await p.pause(2000, 15000))) return;
-  await confirmIfHolding(p, 'decisive:confirm');
+  await confirmOrDecline(p, 'decisive:confirm', 0.1);
   await p.readMe();
   if (!p.random.chance(0.1) || !(await p.pause(3000, 10000))) return;
   if ((await p.buy(p.wantedCount())) && (await p.pause(2000, 8000)))
@@ -179,7 +185,8 @@ const refresher: Flow = async (p) => {
   }
   if (!p.hold) return;
   await p.look(true);
-  await confirmIfHolding(p, 'refresher:confirm', true);
+  if (p.random.chance(0.15)) await p.cancel(p.hold.holdId, 'refresher:declined');
+  else await confirmIfHolding(p, 'refresher:confirm', true);
   await p.look(true);
   if (await p.pause(500, 2000)) await p.look(true);
 };
@@ -219,7 +226,7 @@ const lateConfirmer: Flow = async (p) => {
   const expiry = p.world.localTimeOf(hold.expiresAt);
   if (expiry > p.world.crowdEndAt - 5000) {
     if (!(await p.sleepUntil(p.world.crowdEndAt - p.random.between(2000, 12000)))) return;
-    await confirmIfHolding(p, 'late:confirm-slow');
+    await confirmOrDecline(p, 'late:confirm-slow', 0.3);
     return;
   }
   const before = p.random.chance(0.5);
