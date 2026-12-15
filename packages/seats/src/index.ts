@@ -19,6 +19,7 @@ import {
   selectSectionStates,
   selectStaleActiveHold,
   selectStates,
+  selectStatesByLabel,
   type SeatStateRow,
 } from './data.ts';
 
@@ -45,6 +46,15 @@ export async function seatMap(db: Db, eventId: string, viewerId: string): Promis
     number: r.seat_no,
     status: toApi.seatStatus(r.availability, r.holder_id, viewerId),
   }));
+}
+
+/** These seats of the event, unlocked (`B-4-7`; an id the event does not have is skipped). */
+export async function readSeats(
+  db: Db,
+  eventId: string,
+  seatIds: readonly string[],
+): Promise<SeatRecord[]> {
+  return (await selectStatesByLabel(db, eventId, seatIds)).map(toRecord);
 }
 
 /** Every seat of one section, unlocked: for an offer's search and counts. */
