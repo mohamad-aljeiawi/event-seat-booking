@@ -11,3 +11,4 @@ coverage/
 .DS_Store
 .claude/settings.local.json
 .claude/worktrees/
+tests/screenshots/failed/

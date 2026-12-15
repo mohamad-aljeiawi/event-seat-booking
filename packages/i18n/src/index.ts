@@ -21,13 +21,19 @@ const POP_ISOLATE = '\u2069';
 /** The text for an error code, with its seat ids and seconds filled in. */
 export function errorMessage(locale: Locale, code: ErrorCode, details: ErrorDetails = {}): string {
   const seats = details.unavailable ?? details.isolated ?? [];
-  const isolated = locale === 'ar' ? seats.map((s) => `${LTR_ISOLATE}${s}${POP_ISOLATE}`) : seats;
   const seconds = details.retryAfterSeconds;
   const count = code === 'RATE_LIMITED' ? (seconds ?? 0) : seats.length;
   return fill(pick(messages[locale].errors[code], locale, count), {
-    seats: new Intl.ListFormat(locale, { type: 'conjunction' }).format(isolated),
+    seats: seatList(locale, seats),
     seconds: seconds === undefined ? '' : new Intl.NumberFormat(locale).format(seconds),
   });
+}
+
+/** Seat ids as a list in the language (`B-4-7 and B-4-8`); in Arabic each id stays left to right. */
+export function seatList(locale: Locale, seatIds: readonly string[]): string {
+  const ids =
+    locale === 'ar' ? seatIds.map((s) => `${LTR_ISOLATE}${s}${POP_ISOLATE}`) : [...seatIds];
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(ids);
 }
 
 /** Picks the plural form of a message for `count`. */
