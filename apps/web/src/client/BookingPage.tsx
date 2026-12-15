@@ -30,7 +30,7 @@ import { createApi, outcomeUnknown, type Api, type ApiResult } from './api.ts';
 import { BookingsList } from './BookingsList.tsx';
 import { applySeatChanges, subscribeToSeatChanges, type LiveStatus } from './live.ts';
 import { NameForm } from './NameForm.tsx';
-import { NoticeBox, type Notice, type NoticePlace } from './NoticeBox.tsx';
+import { NoticeBox, stillTrue, type Notice, type NoticePlace } from './NoticeBox.tsx';
 import { OfferBanner } from './OfferBanner.tsx';
 import { ConnectionIndicator, PageHeader } from './PageHeader.tsx';
 import { SeatMap, SeatMapSkeleton } from './SeatMap.tsx';
@@ -47,6 +47,10 @@ interface Props {
 /** How long after a failed read of the seat map the page reads it again. */
 const READ_RETRY_MS = 2000;
 
+/** How long an info notice shows before it fades, and how long the fade takes. */
+const INFO_MS = 5000;
+const FADE_MS = 500;
+
 const sameSeats = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
@@ -61,6 +65,7 @@ export function BookingPage({ event, apiUrl }: Props) {
   const [me, setMe] = useState<MeResponse | undefined>();
   const [selection, setSelection] = useState<string[]>([]);
   const [notice, setNotice] = useState<Notice | undefined>();
+  const [fading, setFading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retryPending, setRetryPending] = useState(false);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -194,13 +199,35 @@ export function BookingPage({ event, apiUrl }: Props) {
     }
   }, [me, name]);
 
+  // A notice about a state that ended goes: an offer replaces "You joined the waitlist".
+  useEffect(() => {
+    if (me !== undefined) setNotice((n) => (n !== undefined && !stillTrue(n, me) ? undefined : n));
+  }, [me]);
+
+  // An info notice fades after a few seconds; an error stays until the next action.
+  useEffect(() => {
+    setFading(false);
+    if (notice?.kind !== 'info') return;
+    const fade = setTimeout(() => setFading(true), INFO_MS);
+    const end = setTimeout(
+      () => setNotice((n) => (n === notice ? undefined : n)),
+      INFO_MS + FADE_MS,
+    );
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(end);
+    };
+  }, [notice]);
+
   async function run<T>(
     action: () => Promise<ApiResult<T>>,
     onOk: (data: T) => void,
     place: NoticePlace,
     requested?: string[],
+    section?: string,
   ) {
     setBusy(true);
+    setNotice(undefined);
     const result = await action();
     setBusy(false);
     if (result.ok) onOk(result.data);
@@ -208,6 +235,7 @@ export function BookingPage({ event, apiUrl }: Props) {
     else
       setNotice({
         place,
+        ...(section !== undefined && { section }),
         kind: 'error',
         error: result.error,
         requested: requested ?? [],
@@ -275,19 +303,22 @@ export function BookingPage({ event, apiUrl }: Props) {
     );
   }
 
-  async function joinWaitlist(section: string, count: number, place: NoticePlace) {
+  async function joinWaitlist(section: string, count: number) {
     if (api === undefined || event === undefined) return;
     await run(
       () => api.joinWaitlist(event.id, section, count),
       () => {
         setSelection([]);
         setNotice({
-          place,
+          place: 'bar',
           kind: 'info',
           render: (l) => text(l, messages[l].waitlist.joined, { section }),
+          lasts: (m) => m.waitlist.some((e) => e.status === 'waiting' && e.section === section),
         });
       },
-      place,
+      'bar',
+      undefined,
+      section,
     );
   }
 
@@ -358,8 +389,9 @@ export function BookingPage({ event, apiUrl }: Props) {
         notice={notice}
         seats={seats ?? []}
         busy={busy}
+        fading={fading}
         onHold={(ids) => void hold(ids)}
-        onJoinWaitlist={(section, count) => void joinWaitlist(section, count, 'bar')}
+        onJoinWaitlist={(section, count) => void joinWaitlist(section, count)}
       />
     ) : null;
 
@@ -499,10 +531,7 @@ export function BookingPage({ event, apiUrl }: Props) {
                     busy={busy}
                     onToggle={toggle}
                     onCount={(section, count) => setCounts({ ...counts, [section]: count })}
-                    onJoin={(section, count) =>
-                      void joinWaitlist(section, count, `section:${section}`)
-                    }
-                    noticeFor={(section) => noticeAt(`section:${section}`)}
+                    onJoin={(section, count) => void joinWaitlist(section, count)}
                   />
                 )}
               </div>

@@ -1,5 +1,5 @@
 import { CheckIcon, XIcon } from 'lucide-react';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 
 import { MAX_WAITLIST_COUNT, type Event, type Seat, type SeatStatus } from '@app/contracts';
 import { directionOf, messages, type Locale } from '@app/i18n';
@@ -86,7 +86,6 @@ interface Props {
   onCount(section: string, count: number): void;
   onJoin(section: string, count: number): void;
   /** What a section's own actions answered, shown under its header. */
-  noticeFor(section: string): ReactNode;
 }
 
 /**
@@ -130,7 +129,6 @@ function SectionBlock(props: Props & { section: string }) {
   const free = seats.filter((s) => s.status === 'free').length;
   const count = counts[section] ?? 1;
   const title = text(locale, t.seats.section, { section });
-  const notice = props.noticeFor(section);
   const focusable = seats.some((s) => s.seatId === active)
     ? active
     : byRow.get(rows[0] ?? -1)?.[0]?.seatId;
@@ -198,11 +196,6 @@ function SectionBlock(props: Props & { section: string }) {
           </Button>
         </div>
       </div>
-      {notice !== null && (
-        <div dir={directionOf(locale)} className="w-0 min-w-full">
-          {notice}
-        </div>
-      )}
       <div role="grid" aria-label={title} className="flex flex-col gap-1" onKeyDown={move}>
         {rows.map((r) => (
           <div role="row" key={r} className="flex items-center gap-1">
