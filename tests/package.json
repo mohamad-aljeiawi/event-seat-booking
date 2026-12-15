@@ -8,9 +8,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@app/booking": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/core-db": "workspace:*",
     "@app/database": "workspace:*",
+    "@app/seats": "workspace:*",
+    "@app/settlement": "workspace:*",
     "ioredis": "6.2.0",
     "kysely": "0.29.9"
   },

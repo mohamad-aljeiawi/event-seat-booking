@@ -1,0 +1,25 @@
+{
+  "name": "@app/settlement",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 3,
+    "runtime": "server"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@app/database": "workspace:*",
+    "bullmq": "6.7.14",
+    "ioredis": "6.2.0",
+    "kysely": "0.29.9",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5"
+  }
+}
