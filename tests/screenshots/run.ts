@@ -179,6 +179,11 @@ const scenes: Scene[] = [
     run: async (page, locale) => {
       await button(page, t(locale).waitlist.join).nth(sectionIndex('A')).click();
       await expectError(page, locale, 'SEATS_AVAILABLE');
+      // Shown in the action bar, so it names the section it is about.
+      await page
+        .getByRole('alert')
+        .filter({ hasText: t(locale).seats.section.replace('{section}', 'A') })
+        .waitFor();
     },
   },
   {
@@ -279,6 +284,11 @@ const scenes: Scene[] = [
       await page.waitForTimeout(500);
       await api('DELETE', `/holds/${holdId}`, { userId: 'erin' });
       await page.getByText(t(locale).hold.offerTitle).waitFor({ timeout: 15_000 });
+      // "You joined the waitlist" is no longer true once the offer arrives.
+      await page
+        .getByRole('status')
+        .filter({ hasText: t(locale).waitlist.joined.replace('{section}', 'D') })
+        .waitFor({ state: 'detached' });
       // The entry asked for 2 seats: the offer holds both.
       await page.getByText('D-1-2').first().waitFor();
     },
