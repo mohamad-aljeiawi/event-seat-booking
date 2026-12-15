@@ -630,6 +630,9 @@ importers:
       '@app/booking':
         specifier: workspace:*
         version: link:../packages/booking
+      '@app/changes':
+        specifier: workspace:*
+        version: link:../packages/changes
       '@app/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
@@ -645,6 +648,9 @@ importers:
       '@app/i18n':
         specifier: workspace:*
         version: link:../packages/i18n
+      '@app/live-client':
+        specifier: workspace:*
+        version: link:../packages/live-client
       '@app/release':
         specifier: workspace:*
         version: link:../packages/release
