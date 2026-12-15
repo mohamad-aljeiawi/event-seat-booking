@@ -16,7 +16,7 @@ Unsure of a rule and not covered by those three? Stop and ask. Never guess a pro
 core/       product-agnostic mechanism (database client, migrations runner)   → skill: core-rules
 packages/   product libraries: contracts, i18n, booking rules, database…      → skill: package-rules
 apps/       what runs on its own: api, worker, web, migrate                    → skill: app-rules
-tests/      integration tests (T1–T5) and the load script                      → skill: test-rules
+tests/      integration tests (T1–T5), the load script and the chaos script   → skill: test-rules
 tools/      fast checks (layers, enums), stack:env
 infra/      nginx
 docs/       TASK.md, ASSUMPTIONS.md, decisions/
@@ -29,7 +29,7 @@ Database work (a migration, a query, a transaction, any time rule) also loads th
 ```
 1. Does it run on its own?                         → apps/
 2. Would it exist in ANY project of this shape?    → core/
-3. Is it a test or the load script?                → tests/
+3. Is it a test or a load script?                  → tests/
 4. Otherwise                                       → packages/
 ```
 
@@ -66,6 +66,8 @@ Several agents work at once. Keep your changes from colliding:
 docker compose up --build    everything: postgres, redis, migrate+seed, 2 api, nginx :8080, 2 workers, web :3000
 pnpm test                    integration tests against the running services
 pnpm load                    the load script against the running services
+pnpm load:chaos [quick|long] the chaos load script (messy, impatient people) against them
+docker compose run --rm tests [test | load | load:chaos quick]   the same three, with only Docker
 pnpm check                   fast checks: prettier, eslint, typecheck, pnpm layers, pnpm enums, pnpm test:unit
 pnpm stack:env <1-9> | off   give this worktree its own stack (writes .env), or go back to the default
 ```

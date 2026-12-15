@@ -1,6 +1,6 @@
 ---
 name: test-rules
-description: Rules for tests/, covering the integration tests T1 to T5 against the real PostgreSQL and Redis, and the load script. Use before writing, editing or reviewing a test or the load script, or when proving a concurrency rule (R1, R5, R7, R8, R9, R10).
+description: Rules for tests/, covering the integration tests T1 to T5 against the real PostgreSQL and Redis, the load script and the chaos load script. Use before writing, editing or reviewing a test or a load script, or when proving a concurrency rule (R1, R5, R7, R8, R9, R10).
 paths:
   - 'tests/**'
 ---
@@ -22,6 +22,7 @@ paths:
 tests/
 ├─ integration/<rule>.test.ts   one file per test of the brief: t1-…, t2-…, plus foundation.test.ts
 ├─ load/run.ts                  the load script (pnpm load), run by Node from source
+├─ load/chaos/                  the chaos load script (pnpm load:chaos [quick|long]), black-box
 └─ support/                     api(), seededEventId(), openDatabase(), resetBookingState(), env;
                                 seedHold(), seedWaitingEntry(), claimsOf() for states no endpoint makes yet
 ```
@@ -40,11 +41,23 @@ Files run one after another (`fileParallelism: false`): they share one database.
 
 1,000 simulated users start within one minute; each holds 1 to 4 random free seats and confirms on success. It prints seats booked, double bookings found **by SQL**, failed requests by error code (`SEAT_GAP` is expected, ASSUMPTIONS 1.1), the 95th percentile response time and the total run time.
 
+## The chaos load script
+
+`pnpm load:chaos [quick|long] [--seed <n>]` (`load/chaos/run.ts`): a crowd that behaves like real people (double clicks, cut connections, two tabs, walk-aways, spammers, snoopers, malformed requests), on top of the brief's scenario. `quick` takes about 2 minutes, `long` about 12 (real 10-minute expiries reach the waitlist). It checks the rules (C1 to C10, X1 to X3) in database snapshots during the run and after the workers settle, writes `docs/chaos-results.md`, and exits 1 when a check fails.
+
+- **Black-box.** It is written only from `docs/TASK.md`, `docs/ASSUMPTIONS.md`, `@app/contracts` and the migrations: it imports no server package, so it tests the system as an outsider would. Keep it that way.
+- **It does not reset the data.** Run it on a fresh stack (`docker compose down -v`, then `up`) for a full venue.
+- **A check that did not run must say so.** A scenario that could not happen in a run (no seat came free) is reported as not exercised, never as a pass.
+
+## Running without Node.js on the host
+
+`docker compose run --rm tests [test | load | load:chaos quick]` runs the same scripts in a container (the `tests` stage of the Dockerfile, a compose service behind a profile) on the stack's network, with `API_URL`, `DATABASE_URL` and `REDIS_URL` set to the services' names. The results files land in the host's `docs/`. Anything a test needs must work there too: no host paths, no host tools.
+
 ## Checklist
 
 ```
 - [ ] No mocks; through nginx; both instances seen
 - [ ] Assertions on the database rows, not only on responses
 - [ ] State reset before each test
-- [ ] pnpm test passes against a fresh docker compose up --build
+- [ ] pnpm test passes against a fresh docker compose up --build, from the host and in Docker
 ```
