@@ -191,6 +191,22 @@ importers:
         specifier: 8.76.0
         version: 8.76.0(eslint@10.17.0)(typescript@6.0.3)
 
+  apps/migrate:
+    dependencies:
+      '@app/core-db':
+        specifier: workspace:*
+        version: link:../../core/db
+      '@app/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   core/db:
     dependencies:
       kysely:
