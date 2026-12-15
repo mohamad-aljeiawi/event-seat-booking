@@ -27,6 +27,7 @@ With the services running, from the repository root:
 pnpm install
 pnpm test     # integration tests against the running services
 pnpm load     # the load script against the running services
+pnpm load:chaos quick   # a crowd of messy, impatient people (2 min; `long`: 12 min); docs/chaos-results.md
 pnpm check    # fast checks: format, lint, types, layer boundaries, enum drift, unit tests
 ```
 

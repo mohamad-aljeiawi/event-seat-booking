@@ -5,6 +5,7 @@
   "scripts": {
     "test": "vitest run",
     "load": "node load/run.ts",
+    "load:chaos": "node load/chaos/run.ts",
     "typecheck": "tsc --noEmit",
     "screenshots": "node screenshots/run.ts"
   },
