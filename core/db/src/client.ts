@@ -19,14 +19,14 @@ export function createDatabase<DB>(options: DatabaseOptions): Kysely<DB> {
 }
 
 /** The database clock. Time rules read this, never `Date.now()` on the server. */
-export async function databaseNow(db: Kysely<unknown>): Promise<Date> {
+export async function databaseNow<DB>(db: Kysely<DB>): Promise<Date> {
   const { rows } = await sql<{ now: Date }>`select now() as now`.execute(db);
   const now = rows[0]?.now;
   if (now === undefined) throw new Error('select now() returned no row');
   return now;
 }
 
-export async function pingDatabase(db: Kysely<unknown>): Promise<boolean> {
+export async function pingDatabase<DB>(db: Kysely<DB>): Promise<boolean> {
   try {
     await sql`select 1`.execute(db);
     return true;

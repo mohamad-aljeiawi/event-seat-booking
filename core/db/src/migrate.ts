@@ -12,8 +12,8 @@ export interface MigrationReport {
  * Applies every `*.sql` file of `folder` not yet applied, in name order. Kysely takes a lock
  * while it runs, so two processes starting together apply each file once.
  */
-export async function migrateToLatest(
-  db: Kysely<unknown>,
+export async function migrateToLatest<DB>(
+  db: Kysely<DB>,
   folder: string,
 ): Promise<MigrationReport> {
   const migrator = new Migrator({
