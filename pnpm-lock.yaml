@@ -208,6 +208,9 @@ importers:
       '@app/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@app/seats':
+        specifier: workspace:*
+        version: link:../../packages/seats
       '@nestjs/common':
         specifier: 12.7.0
         version: 12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -377,9 +380,6 @@ importers:
 
   packages/events:
     dependencies:
-      '@app/booking':
-        specifier: workspace:*
-        version: link:../booking
       '@app/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -399,6 +399,25 @@ importers:
       '@app/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/seats:
+    dependencies:
+      '@app/booking':
+        specifier: workspace:*
+        version: link:../booking
+      '@app/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@app/database':
+        specifier: workspace:*
+        version: link:../database
+      kysely:
+        specifier: 0.29.9
+        version: 0.29.9
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
 
   tests:
     dependencies:

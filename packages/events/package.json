@@ -13,7 +13,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@app/booking": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/database": "workspace:*",
     "kysely": "0.29.9"
