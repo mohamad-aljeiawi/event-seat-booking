@@ -27,7 +27,7 @@ paths:
 | `seats`      | 3     | server     | Who has each seat (`seat_states`), the seat map, locks, and the hold lifecycle (`openHold`, `endHold`). |
 | `settlement` | 3     | server     | The hand-off from an ended hold to the workers: queue, job ids, recovery query. No job logic.           |
 
-A feature that writes (holds, confirm and cancel, the waitlist, idempotency, the rate limit, live updates) is its own **server** package at **layer 4**: `packages/holds`, `packages/waitlist`… It owns its transactions, keeps all its SQL in `src/data.ts`, and puts its pure decisions (the gap rule, which seats an offer gets) in `packages/booking` when another consumer needs them. It takes, ends and releases seats only through `@app/seats`, and hands ended holds to the workers only through `@app/settlement` (both layer 3, hence layer 4).
+A feature that writes (holds, confirm and cancel, the waitlist, idempotency, the rate limit, live updates) is its own **server** package at **layer 4**: `packages/holds`, `packages/waitlist`… It owns its transactions, keeps all its SQL in `src/data.ts`, and puts its pure decisions (the gap rule, which seats an offer gets) in `packages/booking` when another consumer needs them. Its transaction for a user's request starts with `lockUser` (docs/decisions/per-user-lock.md); it takes, ends and releases seats only through `@app/seats`, and hands ended holds to the workers only through `@app/settlement` (both layer 3, hence layer 4).
 
 ## Create a new package only if
 

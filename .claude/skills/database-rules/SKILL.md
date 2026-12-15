@@ -46,7 +46,8 @@ A `hold_seats` row lives from the hold until its seats are released. An `ACTIVE`
 
 - One request or one job = one transaction. If it fails halfway, nothing is left behind, so a retry is safe.
 - Decide races in the database: a conditional update (`update holds set status = 'CONFIRMED' … where id = $1 and status = 'ACTIVE' and expires_at > now()`, then check the row count), `select … for update` on the rows a rule reads (the seats of the affected rows for the gap rule; the hold for confirm, cancel and expiry), and the constraints above.
-- **Lock order:** seats (by `id`, `lockSeats`), then holds (by `id`), then waitlist entries (by `queue_no`), each level in one statement. Every write to `hold_seats` happens with its seats locked. A confirm or a cancel locks only its hold.
+- **Lock order:** the user (`lockUser`), then seats (by `id`, `lockSeats`), then holds (by `id`), then waitlist entries (by `queue_no`), each level in one statement. Every write to `hold_seats` happens with its seats locked. A confirm or a cancel locks the user, then only its hold.
+- **The per-user lock:** every endpoint transaction that checks or changes a user's holds or waitlist entries (create, confirm and cancel a hold; join and leave the waitlist) calls `lockUser(tx, userId)` from `@app/seats` first. Workers never take it (docs/decisions/per-user-lock.md).
 - Kysely: `db.transaction().execute(async (tx) => …)`; raw SQL with the `sql` tag when the builder gets in the way. All SQL of a package in its `src/data.ts`.
 - `pg` returns `bigint` as a string: prefer `integer` keys.
 
