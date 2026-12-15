@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["integration", "load", "support", "vitest.config.ts"]
+  "include": ["integration", "load", "screenshots", "support", "vitest.config.ts"]
 }

@@ -17,7 +17,8 @@
     "test:unit": "pnpm -r --if-present test:unit",
     "test": "pnpm --filter @app/tests test",
     "load": "pnpm --filter @app/tests load",
-    "stack:env": "node tools/stack/src/main.ts"
+    "stack:env": "node tools/stack/src/main.ts",
+    "screenshots": "pnpm --filter @app/tests screenshots"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -27,7 +27,12 @@ export default tseslint.config(
   },
   {
     // Command-line entries print their report.
-    files: ['tools/**/*.ts', 'tests/load/**/*.ts', 'apps/migrate/**/*.ts'],
+    files: [
+      'tools/**/*.ts',
+      'tests/load/**/*.ts',
+      'tests/screenshots/**/*.ts',
+      'apps/migrate/**/*.ts',
+    ],
     rules: { 'no-console': 'off' },
   },
 );

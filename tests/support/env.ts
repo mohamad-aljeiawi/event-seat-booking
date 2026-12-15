@@ -10,6 +10,7 @@ const port = (name: string, fallback: number): string => process.env[name] ?? St
 
 /** Where the services `docker compose up` started are reached from this machine. */
 export const env = {
+  webUrl: process.env.WEB_URL ?? `http://localhost:${port('WEB_PORT', 3000)}`,
   apiUrl: process.env.API_URL ?? `http://localhost:${port('API_PORT', 8080)}`,
   databaseUrl:
     process.env.DATABASE_URL ??

@@ -5,7 +5,8 @@
   "scripts": {
     "test": "vitest run",
     "load": "node load/run.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "screenshots": "node screenshots/run.ts"
   },
   "dependencies": {
     "@app/booking": "workspace:*",
@@ -13,6 +14,7 @@
     "@app/core-db": "workspace:*",
     "@app/database": "workspace:*",
     "@app/holds": "workspace:*",
+    "@app/i18n": "workspace:*",
     "@app/release": "workspace:*",
     "@app/seats": "workspace:*",
     "@app/settlement": "workspace:*",
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "playwright": "1.66.0",
     "vite": "8.4.4",
     "vitest": "5.1.2"
   }
