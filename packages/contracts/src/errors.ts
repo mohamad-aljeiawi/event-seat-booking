@@ -7,6 +7,7 @@ export const ERROR_STATUS = {
   EVENT_NOT_FOUND: 404,
   HOLD_NOT_FOUND: 404,
   WAITLIST_ENTRY_NOT_FOUND: 404,
+  WAITLIST_ENTRY_NOT_ACTIVE: 409,
   SEAT_UNAVAILABLE: 409,
   SEAT_GAP: 409,
   ACTIVE_HOLD_EXISTS: 409,
@@ -30,6 +31,8 @@ export interface ErrorDetails {
   unavailable?: string[];
   /** SEAT_GAP: the seats the hold would leave alone in their row. */
   isolated?: string[];
+  /** SEAT_GAP: other selections of the same size that break no gap rule, best first. */
+  alternatives?: string[][];
   /** RATE_LIMITED: also sent as the Retry-After header. */
   retryAfterSeconds?: number;
 }
@@ -40,6 +43,7 @@ export const errorBodySchema = z.object({
     message: z.string(),
     unavailable: z.array(z.string()).optional(),
     isolated: z.array(z.string()).optional(),
+    alternatives: z.array(z.array(z.string())).optional(),
     retryAfterSeconds: z.number().int().optional(),
   }),
 });

@@ -14,6 +14,7 @@ export const ar: Messages = {
     EVENT_NOT_FOUND: 'هذه الفعالية غير موجودة.',
     HOLD_NOT_FOUND: 'هذا الحجز المؤقت غير موجود.',
     WAITLIST_ENTRY_NOT_FOUND: 'هذا الطلب في قائمة الانتظار غير موجود.',
+    WAITLIST_ENTRY_NOT_ACTIVE: 'هذا الطلب لم يعد في الانتظار: سبق أن حصل على عرض أو أُلغي.',
     SEAT_UNAVAILABLE: {
       one: 'المقعد {seats} غير متاح',
       two: 'المقعدان {seats} غير متاحين',

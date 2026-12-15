@@ -17,6 +17,8 @@ export const en = {
     EVENT_NOT_FOUND: 'This event does not exist.',
     HOLD_NOT_FOUND: 'This hold does not exist.',
     WAITLIST_ENTRY_NOT_FOUND: 'This waitlist entry does not exist.',
+    WAITLIST_ENTRY_NOT_ACTIVE:
+      'This waitlist entry is no longer waiting: it already got an offer or was cancelled.',
     SEAT_UNAVAILABLE: { one: 'Seat {seats} is not free', other: 'Seats {seats} are not free' },
     SEAT_GAP: {
       one: 'This would leave seat {seats} alone in its row. Choose seats that leave no single gap.',
