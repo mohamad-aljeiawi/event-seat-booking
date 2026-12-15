@@ -258,3 +258,23 @@ All are additions. The task's codes are unchanged. This table is the one place t
 | `EVENT_NOT_FOUND` | 404 | every `/events/:eventId/...` endpoint | No event has this id. An id that is not a UUID is not found either, not `INVALID_REQUEST`. |
 | `NOT_FOUND` | 404 | any | No endpoint has this method and path. |
 | `INTERNAL_ERROR` | 500 | any | An unexpected failure on the server. The message says nothing about the cause; the server logs it. |
+
+---
+
+## 6. The load script
+
+### 6.1 All 1,000 users start within the first 5 seconds
+
+**Task says:** 1,000 simulated users start within the same minute.
+
+**Decision:** By default every user starts at a random moment within the first 5 seconds of the run: a sales-opening burst, still within the same minute. `pnpm load --window <seconds>` spreads them over a longer window (up to 60), and the output prints the window used (owner, 2026-12-15).
+
+**Why:** The brief's situation is many people trying to get the same seats at the same moment. Spread over 60 seconds, the 500 seats sell gradually and few requests ever race; a burst is the case that tests R1 and the response times.
+
+### 6.2 A user who sees fewer free seats than they wanted takes what is left
+
+**Task says:** Each user tries to hold 1 to 4 random free seats.
+
+**Decision:** A user who sees fewer free seats than the count they drew picks randomly from the free seats they saw, up to that count. Only a user who sees no free seat at all sends no hold; the report counts them as "found the event sold out" (owner, 2026-12-15).
+
+**Why:** A real buyer facing an almost sold-out map takes the seats that are left rather than giving up. Skipping them would hide the last, most contended seats from the test.
