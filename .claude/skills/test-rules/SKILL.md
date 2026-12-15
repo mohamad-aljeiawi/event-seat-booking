@@ -9,7 +9,7 @@ paths:
 
 ## Critical rules
 
-1. **No mocks** for PostgreSQL, Redis or the API. Tests run against the services `docker compose up` started: the API through nginx (`http://localhost:8080`, both instances), the database and Redis directly. `tests/support/env.ts` is the only file that reads the environment.
+1. **No mocks** for PostgreSQL, Redis or the API. Tests run against the services `docker compose up` started: the API through nginx (`http://localhost:8080`, both instances), the database and Redis directly. `tests/support/env.ts` is the only file that reads the environment; it also loads the root `.env` that `pnpm stack:env` writes, so in a worktree the tests reach that worktree's own stack.
 2. **Check the database, not only the responses.** A rule is proven when the rows say so: no seat in two holds, one booking per hold, one offer per entry. Use `openDatabase()` and SQL.
 3. **Every test leaves a known state.** Call `resetBookingState(db)` in `beforeEach` (truncates holds, bookings, waitlist and idempotency records; keeps the event and its seats), and clear the Redis keys your feature owns.
 4. **Concurrency is real.** Fire requests together with `Promise.all`, through nginx so they spread over both instances, and assert that both instances answered (`response.instance`).
@@ -22,7 +22,8 @@ paths:
 tests/
 ├─ integration/<rule>.test.ts   one file per test of the brief: t1-…, t2-…, plus foundation.test.ts
 ├─ load/run.ts                  the load script (pnpm load), run by Node from source
-└─ support/                     api(), seededEventId(), openDatabase(), resetBookingState(), env
+└─ support/                     api(), seededEventId(), openDatabase(), resetBookingState(), env;
+                                seedHold(), seedWaitingEntry(), claimsOf() for states no endpoint makes yet
 ```
 
 Files run one after another (`fileParallelism: false`): they share one database.

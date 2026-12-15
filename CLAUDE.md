@@ -17,7 +17,7 @@ core/       product-agnostic mechanism (database client, migrations runner)   �
 packages/   product libraries: contracts, i18n, booking rules, database…      → skill: package-rules
 apps/       what runs on its own: api, worker, web, migrate                    → skill: app-rules
 tests/      integration tests (T1–T5) and the load script                      → skill: test-rules
-tools/      fast checks: layers, enums
+tools/      fast checks (layers, enums), stack:env
 infra/      nginx
 docs/       TASK.md, ASSUMPTIONS.md, decisions/
 ```
@@ -66,8 +66,23 @@ Several agents work at once. Keep your changes from colliding:
 docker compose up --build    everything: postgres, redis, migrate+seed, 2 api, nginx :8080, 2 workers, web :3000
 pnpm test                    integration tests against the running services
 pnpm load                    the load script against the running services
-pnpm check                   fast checks: prettier, eslint, typecheck, pnpm layers, pnpm enums
+pnpm check                   fast checks: prettier, eslint, typecheck, pnpm layers, pnpm enums, pnpm test:unit
+pnpm stack:env <1-9> | off   give this worktree its own stack (writes .env), or go back to the default
 ```
+
+## Running an isolated stack in a worktree
+
+Each agent's worktree runs its own stack, so parallel agents never stop or overwrite each other's containers, volumes, images or ports (`docs/decisions/parallel-stacks.md`):
+
+```
+pnpm install
+pnpm stack:env 2                 # .env: project event-seat-booking-2, API 8280, web 3200, PostgreSQL 55632, Redis 56579
+docker compose up --build -d     # this worktree's stack only
+pnpm test && pnpm load           # read the same .env: they reach this stack
+docker compose down -v           # stops and empties this stack only
+```
+
+Pick a slot no other worktree uses (`docker compose ls` lists the running ones). The main checkout keeps no `.env`: plain `docker compose up` must always give 8080 and 3000.
 
 ## How we work
 

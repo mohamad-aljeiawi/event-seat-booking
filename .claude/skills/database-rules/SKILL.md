@@ -22,7 +22,8 @@ paths:
    - `waitlist_entries_one_waiting_per_user`: one waiting entry per user per event (ASSUMPTIONS 2.2).
 5. **Enums are native and UPPERCASE.** A column with a fixed set of values is a PostgreSQL enum type (`create type … as enum ('A', 'B')`), never text with a CHECK list. Add a value with `alter type … add value`, in a new migration, and add it to `DB_ENUMS` and `toApi` in `packages/database/src/enums.ts` in the same commit. `pnpm enums` fails otherwise. The API's lowercase values come only from `toApi`.
 6. **`holds.seat_ids` is a record, never a claim.** Write it in the INSERT that creates the hold (the public ids, `B-4-7`); the database refuses any later change. It keeps the seats an ended hold had, for support and debugging. No rule, query or check may read it to decide availability or ownership: that is `hold_seats` only. Releasing a hold writes the status and deletes its `hold_seats` rows, nothing else.
-7. **Derived, not stored.** The seat status a user sees (`free`, `held`, `booked`, `mine`) is computed when read, from `hold_seats` and `holds` (`seatStatusFor` in `@app/booking`). Never add a status column to `seats`.
+7. **One definition of availability, derived, never stored.** Whether a seat can be taken is the `seat_states` view (`FREE`, `HELD`, `RELEASING`, `BOOKED`, by `now()`), and every read and write asks it, through `@app/seats`. Never decide it again in another query, and never add a status column to `seats`. The status a viewer sees (`free`, `held`, `booked`, `mine`) is `toApi.seatStatus` (docs/decisions/seat-availability.md).
+8. **One hold lifecycle.** A hold begins only through `openHold` and leaves `ACTIVE` only through `endHold` (a conditional update by the clock), both in `@app/seats`. Nothing else writes `holds.status` or `hold_seats`; `releaseSeats` deletes an ended hold's claims (docs/decisions/hold-lifecycle.md).
 
 ## The data model
 
@@ -35,15 +36,17 @@ paths:
 | `hold_seats`          | `seat_id`                          | which hold has the seat right now                                                                                          |
 | `bookings`            | `id`; unique `hold_id`             | the confirmed hold it came from                                                                                            |
 | `booking_seats`       | view                               | `bookings ⋈ hold_seats`                                                                                                    |
+| `seat_states`         | view                               | every seat's `availability` now, and the hold (`hold_id`, `holder_id`) in `hold_seats` for it                              |
 | `waitlist_entries`    | `id`; `queue_no` is the join order | user, section, `seat_count`, `status waitlist_status`                                                                      |
 | `idempotency_records` | `(user_id, key)`                   | request hash, the first response's status and body                                                                         |
 
-A `hold_seats` row lives from the hold until its seats are released. After an expiry or a cancel: released at once when the section has no waiting entry, otherwise kept (shown as `held`) until a worker hands them to an offer or frees them (ASSUMPTIONS 2.5). A confirmed hold's rows stay for good. An `ACTIVE` hold past `expires_at` is already expired for every rule (R4, R5), even before a worker marks it `EXPIRED`: compare with `now()`, and expire a stale hold inside the transaction that meets it (R2's index counts it until then).
+A `hold_seats` row lives from the hold until its seats are released. An `ACTIVE` hold past `expires_at` is already ended for every rule (R4, R5), before anything marks it `EXPIRED`. Once a hold has ended, its rows stay until a worker releases them (`settle-hold`, docs/decisions/settlement-hand-off.md), but `seat_states` already shows the seats `FREE` when the section has no waiting entry (a new hold takes the stale claim over, under the old hold's row lock) or `RELEASING` (held back for the queue) when it has one (ASSUMPTIONS 2.5). A confirmed hold's rows stay for good. `openHold` expires the user's own hold the clock has passed, so R2's index does not count it.
 
 ## Transactions and concurrency
 
 - One request or one job = one transaction. If it fails halfway, nothing is left behind, so a retry is safe.
-- Decide races in the database: a conditional update (`update holds set status = 'CONFIRMED' … where id = $1 and status = 'ACTIVE' and expires_at > now()`, then check the row count), `select … for update` on the rows a rule reads (the seats of the affected rows for the gap rule; the hold for confirm, cancel and expiry), and the constraints above. Lock in a fixed order (seats by `id`) to avoid deadlocks.
+- Decide races in the database: a conditional update (`update holds set status = 'CONFIRMED' … where id = $1 and status = 'ACTIVE' and expires_at > now()`, then check the row count), `select … for update` on the rows a rule reads (the seats of the affected rows for the gap rule; the hold for confirm, cancel and expiry), and the constraints above.
+- **Lock order:** seats (by `id`, `lockSeats`), then holds (by `id`), then waitlist entries (by `queue_no`), each level in one statement. Every write to `hold_seats` happens with its seats locked. A confirm or a cancel locks only its hold.
 - Kysely: `db.transaction().execute(async (tx) => …)`; raw SQL with the `sql` tag when the builder gets in the way. All SQL of a package in its `src/data.ts`.
 - `pg` returns `bigint` as a string: prefer `integer` keys.
 
@@ -54,6 +57,7 @@ A `hold_seats` row lives from the hold until its seats are released. After an ex
 - [ ] Integrity guarantees untouched; a new one marked [Rn] with a one-line why
 - [ ] New fixed set of values = native UPPERCASE enum + DB_ENUMS + toApi (pnpm enums passes)
 - [ ] Time from now(); no server clock
+- [ ] Availability from seat_states; holds begin and end only through @app/seats; locks in the order above
 - [ ] One transaction per unit of work; races decided by the database
 - [ ] Table types in packages/database/src/schema.ts updated
 - [ ] docker compose down -v && docker compose up --build applies it from scratch
