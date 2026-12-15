@@ -9,6 +9,8 @@ import type { Db } from '@app/database';
 import { runSettleJob, sweepEndedHolds } from '@app/release';
 import {
   createSettlementQueue,
+  PAUSE_CHECK_MS,
+  resumeUnleasedPause,
   SETTLE_JOB,
   settleJobSchema,
   SETTLEMENT_QUEUE,
@@ -37,6 +39,7 @@ export class SettleWorker implements OnApplicationBootstrap, BeforeApplicationSh
   private readonly queue: SettlementQueue;
   private worker: Worker | undefined;
   private workerConnection: Redis | undefined;
+  private pauseCheck: NodeJS.Timeout | undefined;
 
   constructor(
     @Inject(CONFIG) private readonly config: Config,
@@ -65,10 +68,12 @@ export class SettleWorker implements OnApplicationBootstrap, BeforeApplicationSh
     await this.sweep().catch((error: unknown) =>
       this.logger.error(`startup sweep failed: ${String(error)}`),
     );
+    this.pauseCheck = setInterval(() => void this.endUnleasedPause(), PAUSE_CHECK_MS);
     this.logger.log(`${this.config.workerId} processing ${SETTLEMENT_QUEUE}`);
   }
 
   async beforeApplicationShutdown(): Promise<void> {
+    clearInterval(this.pauseCheck);
     await this.worker?.close();
     await this.queue.close();
     this.workerConnection?.disconnect();
@@ -90,6 +95,16 @@ export class SettleWorker implements OnApplicationBootstrap, BeforeApplicationSh
       `${job.id}: released ${settlement.released.join(',')}` +
         (offers.length === 0 ? ', none offered' : `; offered ${offers.join('; ')}`),
     );
+  }
+
+  /** A pause outlives its lease only if the pauser died: resume it. */
+  private async endUnleasedPause(): Promise<void> {
+    try {
+      if (await resumeUnleasedPause(this.queue, this.redis))
+        this.logger.warn('the queue was paused with no lease: resumed');
+    } catch (error) {
+      this.logger.error(`pause check failed: ${String(error)}`);
+    }
   }
 
   private async sweep(): Promise<void> {

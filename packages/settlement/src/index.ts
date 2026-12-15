@@ -1,5 +1,6 @@
 import type { Db } from '@app/database';
 import { Queue, type ConnectionOptions, type JobsOptions } from 'bullmq';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 
 import { selectExpiryDelay, selectUnsettled } from './data.ts';
@@ -90,4 +91,43 @@ export function holdsAwaitingSettlement(db: Db, limit = SWEEP_BATCH): Promise<st
  */
 export function expiryDelayMs(db: Db, holdId: string): Promise<number | undefined> {
   return selectExpiryDelay(db, holdId);
+}
+
+/**
+ * A pause of every worker lasts only while its lease lives: whoever pauses renews it, and a
+ * worker that finds the queue paused with no lease resumes it. A pauser that dies (a test run
+ * killed half-way) never leaves the workers paused for longer than the lease.
+ */
+export const PAUSE_LEASE_KEY = `${SETTLEMENT_QUEUE}:pause-lease`;
+export const PAUSE_LEASE_MS = 5_000;
+/** How often a worker looks for a pause whose lease has ended. */
+export const PAUSE_CHECK_MS = 1_000;
+
+/** Pauses the queue for every worker, under a lease of `leaseMs`; renew it with `renewPause`. */
+export async function pauseSettlement(
+  queue: SettlementQueue,
+  redis: Redis,
+  leaseMs = PAUSE_LEASE_MS,
+): Promise<void> {
+  await redis.set(PAUSE_LEASE_KEY, '1', 'PX', leaseMs);
+  await queue.pause();
+}
+
+/** Extends a live lease. A lease that has already ended stays ended: the workers have resumed. */
+export async function renewPause(redis: Redis, leaseMs = PAUSE_LEASE_MS): Promise<void> {
+  await redis.set(PAUSE_LEASE_KEY, '1', 'PX', leaseMs, 'XX');
+}
+
+/** Ends the pause now: the lease, then the queue's pause. */
+export async function resumeSettlement(queue: SettlementQueue, redis: Redis): Promise<void> {
+  await redis.del(PAUSE_LEASE_KEY);
+  await queue.resume();
+}
+
+/** For the workers, every PAUSE_CHECK_MS: resumes a pause with no lease. True if it did. */
+export async function resumeUnleasedPause(queue: SettlementQueue, redis: Redis): Promise<boolean> {
+  if (!(await queue.isPaused())) return false;
+  if ((await redis.exists(PAUSE_LEASE_KEY)) === 1) return false;
+  await queue.resume();
+  return true;
 }

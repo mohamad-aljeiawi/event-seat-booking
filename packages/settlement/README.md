@@ -11,5 +11,6 @@ Surface:
 - `enqueueSettle(queue, 'cancel' | 'recover', holdId)`: after a cancel; from the sweep.
 - `holdsAwaitingSettlement(db, limit?)`: holds that ended `SWEEP_GRACE_SECONDS` ago or more and still have seats in `hold_seats`.
 - `expiryDelayMs(db, holdId)`: what a job that ran early still has to wait.
+- `pauseSettlement(queue, redis)`, `renewPause(redis)`, `resumeSettlement(queue, redis)`: pause every worker under a lease of `PAUSE_LEASE_MS`, renewed by whoever paused; `resumeUnleasedPause(queue, redis)`: what each worker runs every `PAUSE_CHECK_MS`, so a pause never outlives its lease.
 
 All SQL is in `src/data.ts`.
