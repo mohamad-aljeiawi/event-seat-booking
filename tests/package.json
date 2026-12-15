@@ -13,6 +13,7 @@
     "@app/core-db": "workspace:*",
     "@app/database": "workspace:*",
     "@app/holds": "workspace:*",
+    "@app/release": "workspace:*",
     "@app/seats": "workspace:*",
     "@app/settlement": "workspace:*",
     "ioredis": "6.2.0",
