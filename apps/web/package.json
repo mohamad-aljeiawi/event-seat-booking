@@ -15,6 +15,7 @@
     "@app/booking": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/i18n": "workspace:*",
+    "@app/live-client": "workspace:*",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

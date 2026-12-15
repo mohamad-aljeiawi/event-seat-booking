@@ -288,6 +288,9 @@ importers:
       '@app/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@app/live-client':
+        specifier: workspace:*
+        version: link:../../packages/live-client
       next:
         specifier: 16.5.1
         version: 16.5.1(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

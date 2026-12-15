@@ -41,6 +41,9 @@ export const en = {
     retryPending: 'Your last hold request did not get an answer. Press Hold to try again safely.',
     loadFailed: 'The seat map could not be refreshed. Retrying…',
   },
+  live: {
+    reconnecting: 'Live updates were interrupted. Reconnecting…',
+  },
   hold: {
     title: 'Your hold',
     offerTitle: 'A waitlist offer for you',
