@@ -39,6 +39,7 @@ export class HoldsController {
       renderError,
       onHandOffError: (holdId, error) =>
         this.logger.warn(`hold ${holdId} not handed to the workers; the sweep will: ${error}`),
+      onPublishError: (error) => this.logger.warn(`a change was not announced live: ${error}`),
     };
   }
 

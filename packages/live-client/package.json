@@ -1,0 +1,22 @@
+{
+  "name": "@app/live-client",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 1,
+    "runtime": "everywhere"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@app/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

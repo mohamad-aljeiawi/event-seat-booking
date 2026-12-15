@@ -7,15 +7,16 @@ import {
   USER_ID_MAX_LENGTH,
   userIdSchema,
   type Event,
+  type LiveSeatChange,
   type MeResponse,
   type Seat,
 } from '@app/contracts';
 import { directionOf, LOCALES, messages, seatList, type Locale } from '@app/i18n';
 
-import { createApi, outcomeUnknown, type ApiResult } from './api.ts';
+import { createApi, outcomeUnknown, type Api, type ApiResult } from './api.ts';
 import { BookingsList } from './BookingsList.tsx';
 import { HoldPanel } from './HoldPanel.tsx';
-import { subscribeToSeatChanges } from './live.ts';
+import { applySeatChanges, subscribeToSeatChanges, type LiveStatus } from './live.ts';
 import { NoticeBox, type Notice } from './NoticeBox.tsx';
 import { SeatMap } from './SeatMap.tsx';
 import { storage } from './storage.ts';
@@ -29,6 +30,9 @@ interface Props {
   event: Event | undefined;
   apiUrl: string;
 }
+
+/** How long after a failed read of the seat map the page reads it again. */
+const READ_RETRY_MS = 2000;
 
 const sameSeats = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && [...a].sort().join() === [...b].sort().join();
@@ -47,7 +51,13 @@ export function BookingPage({ event, apiUrl }: Props) {
   const [busy, setBusy] = useState(false);
   const [retryPending, setRetryPending] = useState(false);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const inFlight = useRef(false);
+  const [live, setLive] = useState<LiveStatus>('connecting');
+  // The full read running now, for one name. `late`: seat changes pushed while it runs, applied on
+  // top of it, since the read may predate them.
+  const reading = useRef<{ api: Api; again: boolean; late: LiveSeatChange[] }>(undefined);
+  const readRetry = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const meReads = useRef(0);
+  const meNow = useRef<MeResponse | undefined>(undefined);
   const lastHold = useRef<MeResponse['activeHold']>(null);
   const endedHere = useRef(new Set<string>());
 
@@ -77,27 +87,72 @@ export function BookingPage({ event, apiUrl }: Props) {
     setRetryPending(pending !== undefined);
   }, [name]);
 
+  const loadMe = useCallback(async () => {
+    if (api === undefined) return;
+    const read = ++meReads.current;
+    const result = await api.me();
+    // Only the latest read counts: an earlier one may answer last.
+    if (result.ok && read === meReads.current) setMe(result.data);
+  }, [api]);
+
+  // The whole map and the user's state. A call while a read runs makes it read once more after.
   const refresh = useCallback(async () => {
-    if (api === undefined || event === undefined || inFlight.current) return;
-    inFlight.current = true;
-    try {
-      const [seatsResult, meResult] = await Promise.all([api.seats(event.id), api.me()]);
-      setSeatsFailed(!seatsResult.ok);
-      if (seatsResult.ok) setSeats(seatsResult.data);
-      if (meResult.ok) setMe(meResult.data);
-    } finally {
-      inFlight.current = false;
+    if (api === undefined || event === undefined) return;
+    if (reading.current?.api === api) {
+      reading.current.again = true;
+      return;
     }
-  }, [api, event]);
+    const run = { api, again: false, late: [] as LiveSeatChange[] };
+    reading.current = run;
+    try {
+      do {
+        run.again = false;
+        run.late = [];
+        const [seatsResult] = await Promise.all([api.seats(event.id), loadMe()]);
+        // A read for a name the page no longer shows.
+        if (reading.current !== run) return;
+        setSeatsFailed(!seatsResult.ok);
+        if (seatsResult.ok) setSeats(applySeatChanges(seatsResult.data, run.late));
+        else {
+          clearTimeout(readRetry.current);
+          readRetry.current = setTimeout(() => void refresh(), READ_RETRY_MS);
+        }
+      } while (run.again);
+    } finally {
+      if (reading.current === run) reading.current = undefined;
+    }
+  }, [api, event, loadMe]);
 
   useEffect(() => {
     if (event === undefined || api === undefined) return;
-    void refresh();
-    return subscribeToSeatChanges({ apiUrl, eventId: event.id }, () => void refresh());
-  }, [api, apiUrl, event, refresh]);
+    setLive('connecting');
+    const close = subscribeToSeatChanges(
+      { apiUrl, eventId: event.id, name },
+      {
+        onSync: () => void refresh(),
+        onSeats: (changes) => {
+          if (reading.current?.api === api) reading.current.late.push(...changes);
+          setSeats((current) => current && applySeatChanges(current, changes));
+        },
+        onMe: () => void loadMe(),
+        onQueue: (section) => {
+          const waiting = meNow.current?.waitlist.some(
+            (e) => e.status === 'waiting' && e.section === section,
+          );
+          if (waiting === true) void loadMe();
+        },
+        onStatus: setLive,
+      },
+    );
+    return () => {
+      close();
+      clearTimeout(readRetry.current);
+    };
+  }, [api, apiUrl, event, name, refresh, loadMe]);
 
   // A hold that disappeared at its expiry, not ended from this page, expired.
   useEffect(() => {
+    meNow.current = me;
     if (me === undefined) return;
     const previous = lastHold.current;
     const current = me.activeHold;
@@ -360,6 +415,11 @@ export function BookingPage({ event, apiUrl }: Props) {
             {retryPending && <span role="status">{t.seats.retryPending}</span>}
           </div>
 
+          {live === 'reconnecting' && (
+            <p role="status" style={noticeLook.info}>
+              {t.live.reconnecting}
+            </p>
+          )}
           {seatsFailed && <p role="status">{t.seats.loadFailed}</p>}
           {seats === undefined ? (
             <p>{t.app.loading}</p>

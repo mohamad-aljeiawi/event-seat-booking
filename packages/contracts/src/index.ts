@@ -40,6 +40,15 @@ export {
   type CreateHoldResponse,
   type HoldStatus,
 } from './holds.ts';
+export {
+  encodeLiveMessage,
+  LIVE_HEARTBEAT,
+  LIVE_HEARTBEAT_MS,
+  LiveDecoder,
+  liveSeatChangeSchema,
+  type LiveMessage,
+  type LiveSeatChange,
+} from './live.ts';
 export { activeHoldSchema, bookingSchema, meResponseSchema, type MeResponse } from './me.ts';
 export {
   joinWaitlistRequestSchema,

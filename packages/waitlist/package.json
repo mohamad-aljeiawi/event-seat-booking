@@ -13,10 +13,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@app/changes": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/database": "workspace:*",
     "@app/events": "workspace:*",
     "@app/seats": "workspace:*",
+    "ioredis": "6.2.0",
     "kysely": "0.29.9"
   },
   "devDependencies": {

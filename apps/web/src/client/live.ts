@@ -1,17 +1,12 @@
-/** Where the page's live seat statuses come from. */
-export interface LiveSource {
-  apiUrl: string;
-  eventId: string;
-}
+import { connectLive, type LiveHandlers, type LiveSource } from '@app/live-client';
 
-const POLL_EVERY_MS = 1000;
+export { applySeatChanges, type LiveStatus } from '@app/live-client';
 
 /**
- * Calls `onChange` whenever seat statuses may have changed, until the returned function is
- * called. For now a 1-second poll, well within the 2-second rule; a server push replaces this
- * file alone.
+ * Keeps the page live by server push (ASSUMPTIONS 4, docs/decisions/live-updates.md): the seat
+ * changes, the viewer's own events, and a re-read of everything once per (re)connection. No
+ * polling. Returns the function that closes the stream.
  */
-export function subscribeToSeatChanges(_source: LiveSource, onChange: () => void): () => void {
-  const timer = setInterval(onChange, POLL_EVERY_MS);
-  return () => clearInterval(timer);
+export function subscribeToSeatChanges(source: LiveSource, handlers: LiveHandlers): () => void {
+  return connectLive(source, handlers);
 }

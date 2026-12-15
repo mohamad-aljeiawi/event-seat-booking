@@ -10,11 +10,13 @@
   },
   "dependencies": {
     "@app/booking": "workspace:*",
+    "@app/changes": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/core-db": "workspace:*",
     "@app/database": "workspace:*",
     "@app/holds": "workspace:*",
     "@app/i18n": "workspace:*",
+    "@app/live-client": "workspace:*",
     "@app/release": "workspace:*",
     "@app/seats": "workspace:*",
     "@app/settlement": "workspace:*",

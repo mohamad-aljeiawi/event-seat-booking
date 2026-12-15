@@ -8,6 +8,7 @@ import { MeModule } from './me/me.module.ts';
 import { HoldsModule } from './holds/holds.module.ts';
 import { ErrorFilter } from './http/error.filter.ts';
 import { UserIdGuard } from './http/user-id.ts';
+import { LiveModule } from './live/live.module.ts';
 import type { Clients, Config } from './setup.ts';
 import { WaitlistModule } from './waitlist/waitlist.module.ts';
 
@@ -24,6 +25,7 @@ export class AppModule {
         WaitlistModule,
         MeModule,
         HoldsModule,
+        LiveModule,
       ],
       providers: [
         { provide: APP_GUARD, useClass: UserIdGuard },

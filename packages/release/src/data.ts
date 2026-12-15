@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 export interface HoldState {
   event_id: string;
+  user_id: string;
   status: HoldStatus;
   past_expiry: boolean;
 }
@@ -12,7 +13,7 @@ export function selectHoldState(db: Db, holdId: string): Promise<HoldState | und
   return db
     .selectFrom('holds')
     .where('id', '=', holdId)
-    .select(['event_id', 'status', sql<boolean>`expires_at <= now()`.as('past_expiry')])
+    .select(['event_id', 'user_id', 'status', sql<boolean>`expires_at <= now()`.as('past_expiry')])
     .executeTakeFirst();
 }
 

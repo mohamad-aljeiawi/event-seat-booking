@@ -55,6 +55,23 @@ export function selectStates(db: Db, seatIds: readonly number[]): Promise<SeatSt
     .execute();
 }
 
+export function selectStatesByLabel(
+  db: Db,
+  eventId: string,
+  labels: readonly string[],
+): Promise<SeatStateRow[]> {
+  if (labels.length === 0) return Promise.resolve([]);
+  return db
+    .selectFrom('seat_states')
+    .where('event_id', '=', eventId)
+    .where('label', 'in', labels)
+    .select(STATE_COLUMNS)
+    .orderBy('section')
+    .orderBy('row_no')
+    .orderBy('seat_no')
+    .execute();
+}
+
 export function selectSectionStates(
   db: Db,
   eventId: string,
