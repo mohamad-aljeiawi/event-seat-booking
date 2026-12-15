@@ -143,9 +143,12 @@ Where a decision adds behaviour the task does not mention, it only **adds** to t
 
 `position` is the entry's place among the `waiting` entries of its section, counted by join time, starting at 1. It is calculated when read, so it moves up as people ahead of the user leave the queue.
 
----
-
 Once an entry no longer waits (`offered` or `cancelled`), its `position` is `null`: it has no place in the queue any more.
+
+- **The position in a join's `201`** is a snapshot, read right after the join commits. During a burst of simultaneous joins it can be off by a few places, because an entry that joined earlier may still be committing. `GET /me` always returns the true position (owner, 2026-12-15).
+- **`GET /me` lists every entry of the user**, `offered` and `cancelled` ones included, in the order they joined, with `position: null` for those (owner, 2026-12-15).
+
+**Why:** Counting the queue again under a lock on every join would slow every join to report a number that changes anyway as soon as anyone leaves. The page reads `GET /me` to show the position. Ended entries stay in the list so the user can see what happened to each one: an offer they received, or an entry they left.
 
 ### 2.10 Leaving the waitlist
 
