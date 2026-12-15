@@ -48,6 +48,11 @@ export interface HoldsTable {
   expires_at: Timestamp;
   ended_at: Timestamp | null;
   waitlist_entry_id: string | null;
+  /**
+   * The seat ids (`B-4-7`) the hold was created with, written in its INSERT and never changed.
+   * A record for support only: who has a seat now is `hold_seats`, never this.
+   */
+  seat_ids: ColumnType<string[], string[], never>;
 }
 
 export interface HoldSeatsTable {
