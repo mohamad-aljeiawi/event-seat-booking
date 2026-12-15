@@ -19,15 +19,14 @@ interface Props {
 export function WaitlistPanel(props: Props) {
   const { locale, sections, entries, counts, busy } = props;
   const t = messages[locale].waitlist;
-  const shown = entries.filter((e) => e.status !== 'cancelled');
   return (
     <section aria-labelledby="waitlist-title" style={box}>
       <h2 id="waitlist-title" style={{ marginTop: 0 }}>
         {t.title}
       </h2>
-      {shown.length > 0 && (
+      {entries.length > 0 && (
         <ul>
-          {shown.map((entry) => (
+          {entries.map((entry) => (
             <li key={entry.entryId} style={{ ...row, marginBottom: '0.5rem' }}>
               <span>
                 {text(locale, t.entry, { section: entry.section, count: entry.count }, entry.count)}
