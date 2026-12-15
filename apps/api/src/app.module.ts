@@ -5,6 +5,7 @@ import { CoreModule } from './core.module.ts';
 import { EventsModule } from './events/events.module.ts';
 import { HealthModule } from './health/health.module.ts';
 import { MeModule } from './me/me.module.ts';
+import { HoldsModule } from './holds/holds.module.ts';
 import { ErrorFilter } from './http/error.filter.ts';
 import { UserIdGuard } from './http/user-id.ts';
 import type { Clients, Config } from './setup.ts';
@@ -22,6 +23,7 @@ export class AppModule {
         HealthModule,
         WaitlistModule,
         MeModule,
+        HoldsModule,
       ],
       providers: [
         { provide: APP_GUARD, useClass: UserIdGuard },

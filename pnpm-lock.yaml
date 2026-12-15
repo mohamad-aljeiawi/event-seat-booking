@@ -205,6 +205,9 @@ importers:
       '@app/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@app/holds':
+        specifier: workspace:*
+        version: link:../../packages/holds
       '@app/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -214,6 +217,9 @@ importers:
       '@app/seats':
         specifier: workspace:*
         version: link:../../packages/seats
+      '@app/settlement':
+        specifier: workspace:*
+        version: link:../../packages/settlement
       '@app/waitlist':
         specifier: workspace:*
         version: link:../../packages/waitlist
