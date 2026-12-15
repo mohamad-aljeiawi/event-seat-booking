@@ -215,7 +215,9 @@ function SectionBlock(props: Props & { section: string }) {
             </span>
             {(byRow.get(r) ?? []).map((seat) => {
               const selected = chosen.has(seat.seatId);
-              const look: Look = selected ? 'selected' : seat.status;
+              // A selected seat someone else took meanwhile shows what it is now, ringed as still selected.
+              const look: Look = selected && seat.status === 'free' ? 'selected' : seat.status;
+              const stale = selected && seat.status !== 'free';
               const selectable = seat.status === 'free' || selected;
               const label = `${seat.seatId}: ${t.seats[look]}`;
               return (
@@ -232,7 +234,11 @@ function SectionBlock(props: Props & { section: string }) {
                     onClick={() => {
                       if (selectable) props.onToggle(seat.seatId);
                     }}
-                    className={cn(SEAT_CLASS, LOOK_CLASS[look])}
+                    className={cn(
+                      SEAT_CLASS,
+                      LOOK_CLASS[look],
+                      stale && 'ring-2 ring-primary ring-offset-1 ring-offset-card',
+                    )}
                   >
                     <SeatFace look={look} number={seat.number} />
                   </button>
