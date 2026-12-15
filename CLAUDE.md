@@ -87,10 +87,10 @@ Pick a slot no other worktree uses (`docker compose ls` lists the running ones).
 ## How we work
 
 - Commit in small steps, each with a clear message saying what and why. Reviewers read the history.
-- Never push, never touch `main`. The owner merges.
+- Work on a task branch in your own worktree. When the task is done (see below), merge it into `main` without squashing (`git merge --no-ff`) and push `main`. Never force-push, never rewrite `main`'s history.
 - Unsure how a library works? Read its official docs first.
 - Changing a rule (this file, a skill, `pnpm layers`, `pnpm enums`): only when it is imprecise, never to get code past it. Explain the conflict and ask the owner first. A rule change is its own commit.
 
 ## Before finishing any task
 
-`pnpm check` passes. If you touched runtime code: `docker compose up --build`, then `pnpm test`, and both pass. Then commit.
+`pnpm check` passes. If you touched runtime code: `docker compose up --build`, then `pnpm test`, and both pass. Then commit, rebase the task branch on the latest `main`, rerun the checks and tests if `main` moved, merge into `main` without squashing, and push `main`.
