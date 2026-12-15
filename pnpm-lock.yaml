@@ -276,6 +276,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@app/booking':
+        specifier: workspace:*
+        version: link:../../packages/booking
       '@app/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

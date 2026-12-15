@@ -12,6 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@app/booking": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/i18n": "workspace:*",
     "next": "16.5.1",
