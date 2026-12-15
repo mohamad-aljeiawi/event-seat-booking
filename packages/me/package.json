@@ -1,0 +1,24 @@
+{
+  "name": "@app/me",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 5,
+    "runtime": "server"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@app/contracts": "workspace:*",
+    "@app/database": "workspace:*",
+    "@app/waitlist": "workspace:*",
+    "kysely": "0.29.9"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5"
+  }
+}
