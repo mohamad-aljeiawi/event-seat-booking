@@ -220,6 +220,33 @@ describe('offers from released seats', () => {
     expect(await claimsOf(db, eventId, ['C-1-1'])).toEqual({ 'C-1-1': old });
   });
 
+  it("settles at once two holds whose owners wait in each other's section", async () => {
+    // Each settlement expires the other's hold too: both lock the two holds in id order.
+    for (let run = 0; run < 10; run++) {
+      await resetBookingState(db);
+      await bookSectionExcept(db, eventId, 'A', ['A-3-3']);
+      await bookSectionExcept(db, eventId, 'B', ['B-3-3']);
+      const inA = await seedHold(db, {
+        eventId,
+        userId: 'ann',
+        seatIds: ['A-3-3'],
+        expiresInSeconds: -1,
+      });
+      const inB = await seedHold(db, {
+        eventId,
+        userId: 'bob',
+        seatIds: ['B-3-3'],
+        expiresInSeconds: -1,
+      });
+      await seedWaitingEntry(db, { eventId, userId: 'ann', section: 'B', count: 1 });
+      await seedWaitingEntry(db, { eventId, userId: 'bob', section: 'A', count: 1 });
+
+      const [a, b] = await Promise.all([settleHold(db, inA), settleHold(db, inB)]);
+      expect(a).toMatchObject({ offers: [{ userId: 'bob', seatIds: ['A-3-3'] }] });
+      expect(b).toMatchObject({ offers: [{ userId: 'ann', seatIds: ['B-3-3'] }] });
+    }
+  });
+
   it('leaves a confirmed hold alone, and a live hold until its expiry', async () => {
     const booked = await seedHold(db, {
       eventId,

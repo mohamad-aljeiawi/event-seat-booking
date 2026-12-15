@@ -15,7 +15,13 @@ import {
   type SettlementQueue,
 } from '@app/settlement';
 
-import { markOffered, selectActiveHolds, selectHoldState, selectWaiting } from './data.ts';
+import {
+  markOffered,
+  selectActiveHolds,
+  selectHoldState,
+  selectWaiting,
+  type WaitingEntry,
+} from './data.ts';
 
 /** The writes of a settlement, in the order they happen. */
 export type SettleWrite = 'expire' | 'release' | 'open-offer' | 'mark-offered';
@@ -65,21 +71,42 @@ export async function settleHold(
   if (hold === undefined || hold.status === 'CONFIRMED') return NOTHING;
   if (hold.status === 'ACTIVE' && !hold.past_expiry) return { status: 'not-due' };
 
+  const eventId = hold.event_id;
   const wrote = options.afterWrite ?? (() => {});
   return db.transaction().execute(async (tx) => {
-    if ((await lockSeatsOfHold(tx, holdId)).length === 0) return NOTHING;
+    const locked = await lockSeatsOfHold(tx, holdId);
+    if (locked.length === 0) return NOTHING;
 
-    const ended = await endHold(tx, { holdId }, 'EXPIRED');
-    if (ended.ok) await wrote('expire');
-    else if (ended.reason === 'NOT_DUE') return { status: 'not-due' };
+    const queues = new Map<string, WaitingEntry[]>();
+    for (const section of unique(locked.map((s) => s.section)).sort()) {
+      queues.set(section, await selectWaiting(tx, eventId, section));
+    }
+    const active = await selectActiveHolds(
+      tx,
+      eventId,
+      unique([...queues.values()].flat().map((e) => e.user_id)),
+    );
+
+    // Holds come next in the lock order, by id: this one, and every waiting user's own hold the
+    // clock has passed, which an offer's openHold would otherwise lock after an entry.
+    const toExpire = unique([holdId, ...active.filter((h) => h.past_expiry).map((h) => h.id)]);
+    for (const id of toExpire.sort()) {
+      const ended = await endHold(tx, { holdId: id }, 'EXPIRED');
+      if (ended.ok) await wrote('expire');
+      else if (id === holdId && ended.reason === 'NOT_DUE') return { status: 'not-due' };
+    }
 
     const released = await releaseSeats(tx, holdId);
     if (released.length === 0) return NOTHING;
     await wrote('release');
 
+    // ASSUMPTIONS 2.4 keeps a waiting user from holding seats; should one still have a live hold,
+    // an offer would break R2, so the entry waits.
+    const holding = new Set(active.filter((h) => !h.past_expiry).map((h) => h.user_id));
     const offers: Offer[] = [];
     for (const section of sectionsOf(released)) {
-      offers.push(...(await offerSection(tx, hold.event_id, section, wrote)));
+      const entries = (queues.get(section) ?? []).filter((e) => !holding.has(e.user_id));
+      offers.push(...(await offerSection(tx, eventId, section, entries, wrote)));
     }
     return { status: 'done', released, offers };
   });
@@ -94,30 +121,13 @@ async function offerSection(
   tx: Db,
   eventId: string,
   section: string,
+  entries: readonly WaitingEntry[],
   wrote: (write: SettleWrite) => void | Promise<void>,
 ): Promise<Offer[]> {
-  const entries = await selectWaiting(tx, eventId, section);
   if (entries.length === 0) return [];
-
-  // The lock order puts holds before waitlist entries. An offer's openHold would expire its
-  // user's own hold the clock has passed, locking a hold after the entries offered before it;
-  // expiring those holds first keeps the order.
-  const active = await selectActiveHolds(
-    tx,
-    eventId,
-    entries.map((e) => e.user_id),
-  );
-  for (const h of active.filter((h) => h.past_expiry)) {
-    await endHold(tx, { holdId: h.id }, 'EXPIRED');
-  }
-  // ASSUMPTIONS 2.4 keeps a waiting user from holding seats; should one still have a live hold,
-  // an offer would break R2, so the entry waits.
-  const holding = new Set(active.filter((h) => !h.past_expiry).map((h) => h.user_id));
-
   let seats: SeatRecord[] = await readSection(tx, eventId, section);
   const offers: Offer[] = [];
   for (const entry of entries) {
-    if (holding.has(entry.user_id)) continue;
     const chosen = chooseOfferSeats(seats, entry.seat_count);
     if (chosen === undefined) continue;
 
@@ -176,5 +186,9 @@ export async function sweepEndedHolds(db: Db, queue: SettlementQueue): Promise<s
 }
 
 function sectionsOf(seatIds: readonly string[]): string[] {
-  return [...new Set(seatIds.map((id) => parseSeatId(id)?.section ?? ''))].sort();
+  return unique(seatIds.map((id) => parseSeatId(id)?.section ?? '')).sort();
+}
+
+function unique<T>(values: readonly T[]): T[] {
+  return [...new Set(values)];
 }
