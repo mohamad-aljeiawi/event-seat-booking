@@ -12,7 +12,12 @@ export type GapCheck =
       ok: false;
       /** The seats the selection would leave newly isolated, as seat ids. */
       isolated: string[];
-      /** Up to 3 selections of the same size in the same section that pass, closest first. */
+      /**
+       * For each row where the selection leaves a new isolated seat, in section and row order: up
+       * to MAX_GAP_ALTERNATIVES blocks in that same row, of as many seats as the selection takes
+       * there, that pass the rule; closest first. Each block replaces the selection's seats in
+       * its row.
+       */
       alternatives: string[][];
     };
 
@@ -21,30 +26,23 @@ export type GapCheck =
  * neighbours in the row are both taken or the row's end) in any row it touches. A free run of
  * exactly 2 is the exception; a seat that was isolated before never blocks.
  *
- * `seats` is the state of every seat in the rows the selection touches; for alternatives, every
- * seat of the section. Alternatives come from the section of the first selected seat.
+ * `seats` is the state of every seat in the rows the selection touches.
  */
 export function checkGaps(
   seats: readonly SeatState[],
   selection: readonly SeatPosition[],
 ): GapCheck {
-  const rows = groupRows(seats);
   const taking = new Set(selection.map(formatSeatId));
-  const isolated = [...rows.values()].flatMap((row) => newlyIsolated(row, taking));
-  if (isolated.length === 0) return { ok: true };
+  const broken = [...groupRows(seats).values()]
+    .map((row) => ({ row, isolated: newlyIsolated(row, taking) }))
+    .filter((r) => r.isolated.length > 0)
+    .sort((a, b) => compareSeats(a.row[0], b.row[0]));
+  if (broken.length === 0) return { ok: true };
 
-  const section = selection[0]?.section;
   return {
     ok: false,
-    isolated: isolated.map(formatSeatId),
-    alternatives:
-      section === undefined
-        ? []
-        : alternatives(
-            [...rows.values()].filter((row) => row[0]?.section === section),
-            selection,
-            taking,
-          ),
+    isolated: broken.flatMap((r) => r.isolated.map(formatSeatId)),
+    alternatives: broken.flatMap((r) => alternativesInRow(r.row, taking)),
   };
 }
 
@@ -101,47 +99,37 @@ function freeRuns(row: readonly SeatState[]): SeatState[][] {
 }
 
 /**
- * Blocks of the selection's size, next to each other in one row, all free, that leave no new
- * isolated seat. Closest first, measured from the selection's lowest seat in the section: row
- * distance, then seat distance, then the lower row and number.
+ * Blocks in one row, of as many seats as the selection takes in that row, next to each other, all
+ * free, that leave no new isolated seat. Closest to the selection's lowest seat in the row first,
+ * then the lower number. The selection's own seats are not an alternative.
  */
-function alternatives(
-  rows: readonly SeatState[][],
-  selection: readonly SeatPosition[],
-  taking: ReadonlySet<string>,
-): string[][] {
-  const section = selection[0]?.section;
-  const [anchor] = selection
-    .filter((seat) => seat.section === section)
-    .sort((a, b) => a.row - b.row || a.number - b.number);
-  const size = selection.length;
+function alternativesInRow(row: readonly SeatState[], taking: ReadonlySet<string>): string[][] {
+  const selected = row.filter((seat) => taking.has(formatSeatId(seat)));
+  const anchor = selected[0];
   if (anchor === undefined) return [];
+  const size = selected.length;
 
-  const candidates: { block: SeatState[]; rowDistance: number; seatDistance: number }[] = [];
-  for (const row of rows) {
-    for (const run of freeRuns(row)) {
-      for (let start = 0; start + size <= run.length; start++) {
-        const block = run.slice(start, start + size);
-        const ids = new Set(block.map(formatSeatId));
-        if (block.every((seat) => taking.has(formatSeatId(seat)))) continue;
-        if (newlyIsolated(row, ids).length > 0) continue;
-        const first = block[0] as SeatState;
-        candidates.push({
-          block,
-          rowDistance: Math.abs(first.row - anchor.row),
-          seatDistance: Math.abs(first.number - anchor.number),
-        });
-      }
+  const candidates: { block: SeatState[]; distance: number; start: number }[] = [];
+  for (const run of freeRuns(row)) {
+    for (let start = 0; start + size <= run.length; start++) {
+      const block = run.slice(start, start + size);
+      if (block.every((seat) => taking.has(formatSeatId(seat)))) continue;
+      if (newlyIsolated(row, new Set(block.map(formatSeatId))).length > 0) continue;
+      const first = block[0] as SeatState;
+      candidates.push({
+        block,
+        distance: Math.abs(first.number - anchor.number),
+        start: first.number,
+      });
     }
   }
   return candidates
-    .sort(
-      (a, b) =>
-        a.rowDistance - b.rowDistance ||
-        a.seatDistance - b.seatDistance ||
-        (a.block[0] as SeatState).row - (b.block[0] as SeatState).row ||
-        (a.block[0] as SeatState).number - (b.block[0] as SeatState).number,
-    )
+    .sort((a, b) => a.distance - b.distance || a.start - b.start)
     .slice(0, MAX_GAP_ALTERNATIVES)
     .map((c) => c.block.map(formatSeatId));
+}
+
+function compareSeats(a: SeatPosition | undefined, b: SeatPosition | undefined): number {
+  if (a === undefined || b === undefined) return 0;
+  return a.section.localeCompare(b.section) || a.row - b.row || a.number - b.number;
 }

@@ -46,7 +46,7 @@ export async function seatMap(db: Db, eventId: string, viewerId: string): Promis
   }));
 }
 
-/** Every seat of one section, unlocked: for alternatives, offers' search and counts. */
+/** Every seat of one section, unlocked: for an offer's search and counts. */
 export async function readSection(db: Db, eventId: string, section: string): Promise<SeatRecord[]> {
   return (await selectSectionStates(db, eventId, section)).map(toRecord);
 }

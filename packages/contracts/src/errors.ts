@@ -31,7 +31,7 @@ export interface ErrorDetails {
   unavailable?: string[];
   /** SEAT_GAP: the seats the hold would leave alone in their row. */
   isolated?: string[];
-  /** SEAT_GAP: other selections of the same size that break no gap rule, best first. */
+  /** SEAT_GAP: for each row that breaks the rule, blocks in that row to take instead, best first. */
   alternatives?: string[][];
   /** RATE_LIMITED: also sent as the Retry-After header. */
   retryAfterSeconds?: number;
