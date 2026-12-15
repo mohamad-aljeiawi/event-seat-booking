@@ -1,0 +1,18 @@
+{
+  "name": "@app/i18n",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 1,
+    "runtime": "everywhere"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@app/contracts": "workspace:*"
+  }
+}

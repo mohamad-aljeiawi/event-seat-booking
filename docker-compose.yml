@@ -1,0 +1,136 @@
+name: event-seat-booking
+
+# The API, the workers and the migrate runner share one image; the command picks the process.
+x-server: &server
+  build:
+    context: .
+    target: server
+  image: event-seat-booking-server:local
+  restart: unless-stopped
+
+x-server-env: &server-env
+  DATABASE_URL: postgres://booking:booking@postgres:5432/booking
+  REDIS_URL: redis://redis:6379
+
+x-app-depends: &app-depends
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+
+x-api: &api
+  <<: *server
+  command: ['node', 'apps/api/dist/main.js']
+  depends_on: *app-depends
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:3000/health',{headers:{'x-user-id':'healthcheck'}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 10s
+
+x-worker: &worker
+  <<: *server
+  command: ['node', 'apps/worker/dist/main.js']
+  depends_on: *app-depends
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+      POSTGRES_DB: booking
+    command: ['postgres', '-c', 'max_connections=200']
+    ports:
+      - '${POSTGRES_PORT:-55432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'booking', '-d', 'booking']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '${REDIS_PORT:-56379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs the migrations and the seed once, then exits; the apps start after it succeeds.
+  migrate:
+    <<: *server
+    command: ['node', 'apps/migrate/src/main.ts']
+    restart: 'no'
+    environment: *server-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-1:
+    <<: *api
+    environment:
+      <<: *server-env
+      INSTANCE_ID: api-1
+      CORS_ORIGIN: http://localhost:3000
+
+  api-2:
+    <<: *api
+    environment:
+      <<: *server-env
+      INSTANCE_ID: api-2
+      CORS_ORIGIN: http://localhost:3000
+
+  worker-1:
+    <<: *worker
+    environment:
+      <<: *server-env
+      WORKER_ID: worker-1
+
+  worker-2:
+    <<: *worker
+    environment:
+      <<: *server-env
+      WORKER_ID: worker-2
+
+  nginx:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - '8080:8080'
+    restart: unless-stopped
+    depends_on:
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      target: web
+    image: event-seat-booking-web:local
+    environment:
+      API_INTERNAL_URL: http://nginx:8080
+    ports:
+      - '3000:3000'
+    restart: unless-stopped
+    depends_on:
+      - nginx
+
+volumes:
+  postgres-data:
+  redis-data:
