@@ -1,0 +1,90 @@
+import type { HoldStatus } from '@app/booking';
+import type { ColumnType, Generated, Kysely } from 'kysely';
+
+/** Written by the database (a default or a generated column), never by the application. */
+type ReadOnly<T> = ColumnType<T, never, never>;
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export interface EventsTable {
+  id: Generated<string>;
+  name: string;
+  starts_at: Timestamp;
+  timezone: string;
+  created_at: Generated<Date>;
+}
+
+export interface SectionsTable {
+  event_id: string;
+  code: string;
+}
+
+export interface SeatsTable {
+  id: Generated<number>;
+  event_id: string;
+  section: string;
+  row_no: number;
+  seat_no: number;
+  label: ReadOnly<string>;
+}
+
+export interface WaitlistEntriesTable {
+  id: Generated<string>;
+  queue_no: ReadOnly<number>;
+  event_id: string;
+  user_id: string;
+  section: string;
+  seat_count: number;
+  status: Generated<'waiting' | 'offered' | 'cancelled'>;
+  joined_at: Generated<Date>;
+}
+
+export interface HoldsTable {
+  id: Generated<string>;
+  event_id: string;
+  user_id: string;
+  status: Generated<HoldStatus>;
+  created_at: Generated<Date>;
+  expires_at: Timestamp;
+  ended_at: Timestamp | null;
+  waitlist_entry_id: string | null;
+}
+
+export interface HoldSeatsTable {
+  seat_id: number;
+  hold_id: string;
+}
+
+export interface BookingsTable {
+  id: Generated<string>;
+  hold_id: string;
+  hold_status: Generated<'confirmed'>;
+  created_at: Generated<Date>;
+}
+
+export interface BookingSeatsView {
+  booking_id: ReadOnly<string>;
+  seat_id: ReadOnly<number>;
+}
+
+export interface IdempotencyRecordsTable {
+  user_id: string;
+  key: string;
+  request_hash: string;
+  response_status: number | null;
+  response_body: unknown;
+  created_at: Generated<Date>;
+}
+
+export interface Database {
+  events: EventsTable;
+  sections: SectionsTable;
+  seats: SeatsTable;
+  waitlist_entries: WaitlistEntriesTable;
+  holds: HoldsTable;
+  hold_seats: HoldSeatsTable;
+  bookings: BookingsTable;
+  booking_seats: BookingSeatsView;
+  idempotency_records: IdempotencyRecordsTable;
+}
+
+export type Db = Kysely<Database>;

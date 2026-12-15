@@ -1,0 +1,23 @@
+{
+  "name": "@app/database",
+  "private": true,
+  "type": "module",
+  "app": {
+    "layer": 2,
+    "runtime": "server"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@app/booking": "workspace:*",
+    "@app/core-db": "workspace:*",
+    "kysely": "0.29.9"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5"
+  }
+}

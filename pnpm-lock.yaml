@@ -219,6 +219,22 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/database:
+    dependencies:
+      '@app/booking':
+        specifier: workspace:*
+        version: link:../booking
+      '@app/core-db':
+        specifier: workspace:*
+        version: link:../../core/db
+      kysely:
+        specifier: 0.29.9
+        version: 0.29.9
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
   packages/i18n:
     dependencies:
       '@app/contracts':
