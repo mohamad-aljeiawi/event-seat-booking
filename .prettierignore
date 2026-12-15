@@ -1,0 +1,8 @@
+node_modules
+dist
+.next
+coverage
+pnpm-lock.yaml
+docs/TASK.md
+docs/ASSUMPTIONS.md
+.claude/settings.local.json
