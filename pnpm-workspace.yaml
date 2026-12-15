@@ -32,6 +32,7 @@ minimumReleaseAgeExclude:
   - '@swc/core-win32-x64-msvc@1.16.31'
   - '@swc/core@1.16.31'
   - '@types/react@19.3.4'
+  - vite@8.4.4
 # Install scripts stay off: these ship prebuilt binaries as optional platform packages.
 allowBuilds:
   '@swc/core': false
