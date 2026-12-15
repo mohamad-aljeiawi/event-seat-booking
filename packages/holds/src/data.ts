@@ -1,6 +1,25 @@
 import type { Db, HoldStatus } from '@app/database';
 import { sql } from 'kysely';
 
+/** The ids among `labels` that name no seat of the event. */
+export async function selectUnknownSeatIds(
+  db: Db,
+  eventId: string,
+  labels: readonly string[],
+): Promise<string[]> {
+  const known = new Set(
+    (
+      await db
+        .selectFrom('seats')
+        .where('event_id', '=', eventId)
+        .where('label', 'in', labels)
+        .select('label')
+        .execute()
+    ).map((r) => r.label),
+  );
+  return labels.filter((label) => !known.has(label));
+}
+
 /** Whether the user has a WAITING waitlist entry for the event (ASSUMPTIONS 2.4). */
 export async function selectIsWaiting(db: Db, eventId: string, userId: string): Promise<boolean> {
   const row = await db
