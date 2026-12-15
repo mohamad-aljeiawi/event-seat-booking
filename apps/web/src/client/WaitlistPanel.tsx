@@ -1,77 +1,82 @@
-import { MAX_WAITLIST_COUNT, type WaitlistEntry } from '@app/contracts';
+import { ClockIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import type { WaitlistEntry } from '@app/contracts';
 import { messages, type Locale } from '@app/i18n';
 
-import { box, row } from './styles.ts';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+
 import { text } from './text.ts';
 
 interface Props {
   locale: Locale;
-  sections: readonly string[];
-  entries: readonly WaitlistEntry[];
-  counts: Record<string, number>;
+  /** Undefined while they load. */
+  entries: readonly WaitlistEntry[] | undefined;
   busy: boolean;
-  onCount(section: string, count: number): void;
-  onJoin(section: string, count: number): void;
+  notice: ReactNode;
   onLeave(entryId: string): void;
 }
 
-/** A "Join waitlist" button per section, and the user's entries with their position. */
-export function WaitlistPanel(props: Props) {
-  const { locale, sections, entries, counts, busy } = props;
+/** The user's waitlist entries with their position; each section's header has its Join action. */
+export function WaitlistPanel({ locale, entries, busy, notice, onLeave }: Props) {
   const t = messages[locale].waitlist;
   return (
-    <section aria-labelledby="waitlist-title" style={box}>
-      <h2 id="waitlist-title" style={{ marginTop: 0 }}>
-        {t.title}
-      </h2>
-      {entries.length > 0 && (
-        <ul>
-          {entries.map((entry) => (
-            <li key={entry.entryId} style={{ ...row, marginBottom: '0.5rem' }}>
-              <span>
-                {text(locale, t.entry, { section: entry.section, count: entry.count }, entry.count)}
-              </span>
-              <strong>
-                {entry.position === null
-                  ? t.status[entry.status]
-                  : text(locale, t.position, { position: entry.position })}
-              </strong>
-              {entry.status === 'waiting' && (
-                <button type="button" disabled={busy} onClick={() => props.onLeave(entry.entryId)}>
-                  {t.leave}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p>{t.intro}</p>
-      <div style={{ ...row, gap: '1rem' }}>
-        {sections.map((section) => {
-          const count = counts[section] ?? 1;
-          return (
-            <span key={section} style={row}>
-              <label>
-                {text(locale, messages[locale].seats.section, { section })}{' '}
-                <select
-                  aria-label={t.count}
-                  value={count}
-                  onChange={(e) => props.onCount(section, Number(e.target.value))}
-                >
-                  {Array.from({ length: MAX_WAITLIST_COUNT }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {new Intl.NumberFormat(locale).format(n)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" disabled={busy} onClick={() => props.onJoin(section, count)}>
-                {t.join}
-              </button>
-            </span>
-          );
-        })}
-      </div>
-    </section>
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>
+          <h3>{t.title}</h3>
+        </CardTitle>
+        <CardDescription>{t.intro}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {notice}
+        {entries === undefined ? (
+          <Skeleton className="h-14" />
+        ) : entries.length === 0 ? (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <ClockIcon className="size-4 shrink-0" aria-hidden />
+            {t.none}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {entries.map((entry) => (
+              <li
+                key={entry.entryId}
+                className="flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2.5"
+              >
+                <span className="font-medium">
+                  {text(
+                    locale,
+                    t.entry,
+                    { section: entry.section, count: entry.count },
+                    entry.count,
+                  )}
+                </span>
+                {entry.position === null ? (
+                  <Badge variant="secondary">{t.status[entry.status]}</Badge>
+                ) : (
+                  <Badge>{text(locale, t.position, { position: entry.position })}</Badge>
+                )}
+                {entry.status === 'waiting' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="ms-auto"
+                    disabled={busy}
+                    onClick={() => onLeave(entry.entryId)}
+                  >
+                    {t.leave}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

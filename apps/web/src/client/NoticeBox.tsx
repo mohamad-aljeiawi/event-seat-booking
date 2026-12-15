@@ -1,14 +1,24 @@
+import { CircleAlertIcon, InfoIcon, TimerIcon, WifiOffIcon } from 'lucide-react';
+
 import type { Seat } from '@app/contracts';
 import { errorMessage, messages, seatList, type Locale } from '@app/i18n';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+
 import type { ApiError } from './api.ts';
-import { noticeLook, row } from './styles.ts';
 import { suggestInstead } from './suggest.ts';
 import { text } from './text.ts';
 import { secondsLeft, useNow } from './time.ts';
 
+/**
+ * Where a notice shows: next to the action that caused it. `hold` is the offer banner while
+ * there is one, the action bar otherwise.
+ */
+export type NoticePlace = 'bar' | 'hold' | 'tickets' | `section:${string}`;
+
 /** What the page tells the user after an action. Kept as data, so a language switch re-renders it. */
-export type Notice =
+export type Notice = { place: NoticePlace } & (
   | {
       kind: 'error';
       error: ApiError;
@@ -18,7 +28,8 @@ export type Notice =
       at: number;
     }
   | { kind: 'network' }
-  | { kind: 'info'; render(locale: Locale): string };
+  | { kind: 'info'; render(locale: Locale): string }
+);
 
 interface Props {
   locale: Locale;
@@ -29,19 +40,25 @@ interface Props {
   onJoinWaitlist(section: string, count: number): void;
 }
 
+const errorLook = 'border-destructive/30 bg-destructive/5 text-destructive';
+
 export function NoticeBox({ locale, notice, seats, busy, onHold, onJoinWaitlist }: Props) {
   const now = useNow();
   if (notice.kind === 'info')
     return (
-      <p style={noticeLook.info} role="status">
-        {notice.render(locale)}
-      </p>
+      <Alert role="status" className="border-primary/25 bg-accent text-accent-foreground">
+        <InfoIcon aria-hidden />
+        <AlertDescription className="text-accent-foreground">
+          {notice.render(locale)}
+        </AlertDescription>
+      </Alert>
     );
   if (notice.kind === 'network')
     return (
-      <p style={noticeLook.error} role="alert">
-        {messages[locale].network.failed}
-      </p>
+      <Alert variant="destructive" className={errorLook}>
+        <WifiOffIcon aria-hidden />
+        <AlertDescription>{messages[locale].network.failed}</AlertDescription>
+      </Alert>
     );
 
   const { code, details } = notice.error;
@@ -51,9 +68,12 @@ export function NoticeBox({ locale, notice, seats, busy, onHold, onJoinWaitlist 
     const left = secondsLeft(notice.at + (details.retryAfterSeconds ?? 0) * 1000, now);
     if (left === 0) return null;
     return (
-      <p style={noticeLook.error} role="alert">
-        {errorMessage(locale, code, { retryAfterSeconds: left })}
-      </p>
+      <Alert variant="destructive" className={errorLook}>
+        <TimerIcon aria-hidden />
+        <AlertDescription className="tabular-nums">
+          {errorMessage(locale, code, { retryAfterSeconds: left })}
+        </AlertDescription>
+      </Alert>
     );
   }
 
@@ -92,18 +112,30 @@ export function NoticeBox({ locale, notice, seats, busy, onHold, onJoinWaitlist 
   }
 
   return (
-    <div style={noticeLook.error} role="alert">
-      <p style={{ marginTop: 0 }}>{errorMessage(locale, code, details)}</p>
-      {code === 'SEAT_GAP' && actions.length > 0 && <p>{t.gapTitle}</p>}
-      {actions.length > 0 && (
-        <div style={row}>
-          {actions.map((action) => (
-            <button key={action.label} type="button" disabled={busy} onClick={action.run}>
-              {action.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <Alert variant="destructive" className={errorLook}>
+      <CircleAlertIcon aria-hidden />
+      <AlertDescription className="space-y-2 text-destructive">
+        <p>{errorMessage(locale, code, details)}</p>
+        {code === 'SEAT_GAP' && actions.length > 0 && (
+          <p className="text-foreground">{t.gapTitle}</p>
+        )}
+        {actions.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {actions.map((action) => (
+              <Button
+                key={action.label}
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={action.run}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
