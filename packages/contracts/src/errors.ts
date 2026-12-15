@@ -48,17 +48,20 @@ export type ErrorBody = z.infer<typeof errorBodySchema>;
 
 /**
  * A refusal with a known code. The server throws it; the API renders it as an error body, with
- * the message from `@app/i18n`.
+ * the message from `@app/i18n` and, when given, the `reason` after it.
  */
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly details: ErrorDetails;
+  /** What exactly was wrong, in English, for a developer: `X-User-Id is missing`. */
+  readonly reason: string | undefined;
 
-  constructor(code: ErrorCode, details: ErrorDetails = {}) {
-    super(code);
+  constructor(code: ErrorCode, details: ErrorDetails = {}, reason?: string) {
+    super(reason === undefined ? code : `${code}: ${reason}`);
     this.name = 'AppError';
     this.code = code;
     this.details = details;
+    this.reason = reason;
   }
 
   get status(): number {
