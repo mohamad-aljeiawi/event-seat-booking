@@ -17,6 +17,7 @@
     "test:unit": "pnpm -r --if-present test:unit",
     "test": "pnpm --filter @app/tests test",
     "load": "pnpm --filter @app/tests load",
+    "load:chaos": "pnpm --filter @app/tests load:chaos",
     "stack:env": "node tools/stack/src/main.ts",
     "screenshots": "pnpm --filter @app/tests screenshots"
   },
