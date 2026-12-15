@@ -18,23 +18,29 @@ export class ErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const error = toAppError(exception);
     if (error.code === 'INTERNAL_ERROR') this.logger.error(exception);
-    const { unavailable, isolated, retryAfterSeconds } = error.details;
-    const message = errorMessage('en', error.code, error.details);
-    const body: ErrorBody = {
-      error: {
-        code: error.code,
-        message:
-          error.reason === undefined ? message : `${message.replace(/\.$/, '')}: ${error.reason}.`,
-        ...(unavailable === undefined ? {} : { unavailable }),
-        ...(isolated === undefined ? {} : { isolated }),
-        ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
-      },
-    };
     const response = host.switchToHttp().getResponse<Response>();
+    const { retryAfterSeconds } = error.details;
     if (retryAfterSeconds !== undefined)
       response.setHeader(HEADERS.retryAfter, String(retryAfterSeconds));
-    response.status(error.status).json(body);
+    response.status(error.status).json(renderError(error));
   }
+}
+
+/** The body of a refusal. A stored idempotent reply is rendered here too, so it replays exactly. */
+export function renderError(error: AppError): ErrorBody {
+  const { unavailable, isolated, alternatives, retryAfterSeconds } = error.details;
+  const message = errorMessage('en', error.code, error.details);
+  return {
+    error: {
+      code: error.code,
+      message:
+        error.reason === undefined ? message : `${message.replace(/\.$/, '')}: ${error.reason}.`,
+      ...(unavailable === undefined ? {} : { unavailable }),
+      ...(isolated === undefined ? {} : { isolated }),
+      ...(alternatives === undefined ? {} : { alternatives }),
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+    },
+  };
 }
 
 function toAppError(exception: unknown): AppError {
