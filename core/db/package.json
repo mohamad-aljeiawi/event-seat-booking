@@ -1,0 +1,22 @@
+{
+  "name": "@app/core-db",
+  "private": true,
+  "type": "module",
+  "app": {
+    "runtime": "server"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "kysely": "0.29.9",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1"
+  }
+}
